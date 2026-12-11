@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard attività</title>
+<meta name="claude:search" content="Pagina da telefono con due viste di un turno ferroviario: la vista turno elenca in sequenza le attività programmate, in corso e fatte, con tasti per aggiungerne o eliminarne; la dashboard attività mostra una sola attività con avanzamento, fine stimata, tasti Inizia, Fermo, Termina e i campi da correggere. Ricorda un tabellone di stazione e un foglio di bordo.">
+<style>
+/* VOICE: sobrio, da cabina di guida, leggibile di notte con un'occhiata
+   IDEA: il tabellone partenze (vista turno) e il foglio di bordo della singola attività (dashboard)
+   PICTURE: l'elenco in sequenza con l'orario grande a sinistra; nella dashboard il riquadro scuro con la barra
+   COLOUR and TYPE: blu notte e giallo tabellone; Barlow Condensed per cifre e sigle, Barlow per il testo
+   LAYOUT: una colonna da telefono, due schede in alto per passare da una vista all'altra */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f6,#0d1626);--panel:light-dark(#ffffff,#16223a);--ink:light-dark(#0d1626,#eef1f6);--mut:light-dark(#5a6578,#9aa6bd);--yel:#f5c400;--red:#d6402b;--grn:#2e9b57;--line:light-dark(#d5dbe6,#2a3856);--c-treno:#2E6FB7;--c-acc:#8FB8E0;--c-sp:#B9B9B9;--c-pa:#F3E3A1;--c-al:#D9D9D9}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Barlow",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:660px;margin:0 auto;padding:12px max(4vw,14px) 40px}
+.tabs{display:flex;gap:6px;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0}
+.tabs a{flex:1;text-align:center;padding:10px;border-radius:10px;font:700 18px "Barlow Condensed",sans-serif;color:var(--ink);text-decoration:none;background:var(--panel);border:1px solid var(--line)}
+.tabs a.on{background:var(--yel);color:#0d1626;border-color:var(--yel)}
+.head{display:flex;gap:10px;align-items:end;margin-top:8px}
+.head h1{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0;flex:1}
+.head input{width:auto}
+.strip{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:10px 0 4px}
+.strip i{display:block;height:100%;border-right:1px solid var(--bg)}
+.strip i.f{opacity:.4}.strip i.c{outline:2px solid var(--yel);outline-offset:-2px}
+.stripw{position:relative}.stripw:has(.evid){margin-bottom:10px}
+.strip.evid{height:18px}.strip.evid i{opacity:.35}.strip.evid i.sel{opacity:1;box-shadow:inset 0 0 0 3px #fff;outline:0;min-width:8px}
+.stripw .mk{position:absolute;bottom:-9px;width:0;height:0;margin-left:-7px;border:7px solid transparent;border-bottom-color:#fff;border-top:0}
+.lim{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;color:var(--mut)}.lim b{color:var(--ink);font-weight:600}
+.lim .bad{color:var(--red)}.lim .good{color:var(--grn)}
+.seq{list-style:none;padding:0;margin:10px 0 0}
+.seq>li{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:10px;margin-top:6px}
+.seq .it{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 10px;cursor:grab}
+.seq .it:focus-visible{outline:3px solid var(--yel)}
+.seq time{font:700 20px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.seq time small{display:block;font:400 12px "Barlow",sans-serif;color:var(--mut);margin-top:3px}
+.seq time.col{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1;align-self:stretch;justify-content:center}.seq time.col span{display:block}.seq time.col .ef{font-size:17px}.seq time.col .pr{font-size:12px;color:var(--mut);text-shadow:none;font-weight:400}.seq time.col .vuoto{opacity:.35;text-shadow:none}.seq time.col .st{font-style:italic}
+[data-skin=banco] .seq time.col .ef{font-size:17px}
+.seq .nm{font-weight:600;display:flex;align-items:flex-start;min-width:0}.seq .nm .ico{flex:0 0 37px;width:37px;height:22px;margin:0 8px 0 0;justify-content:center}.seq .nm .tt{min-width:0}.ico{display:inline-flex;vertical-align:-4px;margin-right:6px;color:var(--yel)}#bW .ico svg{width:30px;height:30px}.seq .nm small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.badge{font-size:12px;padding:3px 8px;border-radius:20px;background:var(--line);white-space:nowrap}
+.badge.cor{background:var(--yel);color:#0d1626}.badge.fat{background:var(--grn);color:#fff}
+.seq .ops{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;padding:0 10px 8px}
+.seq .ops select.dur{min-height:36px;width:auto;padding:0 6px;font:600 14px "Barlow",sans-serif;border-radius:10px}
+.seq .man.off{visibility:hidden}
+.seq button.x{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;background:var(--red);color:#fff;font:700 20px/1 "Barlow",sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.seq button.x.ok{width:auto;border-radius:20px;padding:0 14px;font-size:14px}
+.seq li.done{opacity:.78}
+.seq .it{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.seq li.drag{box-shadow:0 10px 24px rgba(0,0,0,.35);transform:scale(1.02);border-color:var(--yel);position:relative;z-index:3}
+.seq li.drag .ops button{visibility:hidden}
+.seq li.press{border-color:var(--yel)}
+.seq .man{margin-right:auto;min-height:36px;min-width:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border-radius:10px;background:var(--line);color:var(--ink);font:600 14px "Barlow",sans-serif;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.add{display:flex;gap:6px;padding:8px 10px;border-top:1px dashed var(--line)}
+.modbar{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;margin-top:10px}.modbar label{display:flex;align-items:center;gap:6px;font-weight:600}.lim select.mecsel{min-height:30px;width:auto;padding:0 6px;border-radius:8px;font:700 14px "Barlow",sans-serif;vertical-align:middle}
+.seq .dx{display:flex;align-items:center;gap:8px}
+.seq:not(.mod)>li{margin-top:4px}.seq:not(.mod) .it{cursor:default;padding:7px 10px}
+.seq>li.gap{background:none;border:0;margin:4px 0 0;display:flex;justify-content:center}
+.seq>li.gap .add{flex:1;border:1px dashed var(--line);border-radius:10px}
+.seq button.piu{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;background:var(--line);color:var(--ink);font:700 22px/1 "Barlow",sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.seq.trascina>li.gap{visibility:hidden}
+.add select{flex:1}
+.board{background:#0d1626;color:#fff;border-radius:14px;padding:16px;margin-top:10px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.kind{font-size:14px;color:#b8c3d8}
+.what{font:700 clamp(28px,8vw,38px)/1.05 "Barlow Condensed",sans-serif;color:var(--yel);margin:2px 0}
+.ends{display:flex;justify-content:space-between;font:700 22px/1 "Barlow Condensed",sans-serif;color:#dfe6f3;margin-top:6px}
+.track{position:relative;height:20px;margin:8px 0 4px;background:#24324f;border-radius:10px;overflow:hidden}
+.fill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,#c99f00,var(--yel));border-radius:10px;transition:width .6s}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.num b{display:block;font:700 clamp(26px,8vw,40px)/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.num span{font-size:13px;color:#b8c3d8}
+.st{margin-top:8px;font-size:14px;color:#dfe6f3}.st.late{color:#ff9a8a}.st.ok{color:#8fe0ad}
+.nav{display:flex;justify-content:space-between;gap:8px;margin-top:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
+.card h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:0 0 4px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+select,input{width:100%;font:16px "Barlow",sans-serif;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{min-height:44px;padding:0 15px;font:600 16px "Barlow",sans-serif;border-radius:10px;border:0;cursor:pointer;background:var(--line);color:var(--ink)}
+button.go{background:var(--yel);color:#0d1626}button.stop{background:var(--red);color:#fff}button.end{background:var(--grn);color:#fff}
+button.sm{min-height:36px;padding:0 10px;font-size:14px}
+button:focus-visible,input:focus-visible,select:focus-visible,.tabs a:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button[disabled]{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+.hint{font-size:13px;color:var(--mut);margin:6px 0 0}
+.msg{font-size:14px;margin-top:8px;min-height:1.2em;color:var(--red)}
+.empty{padding:18px;text-align:center;color:var(--mut)}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+/* tema "Banco di guida" (scelta di Cesare): banco di cabina antracite, display ambra, lampade e pulsanti nei colori del segnalamento */
+:root[data-skin=banco]{color-scheme:dark;--bg:#111413;--panel:#1c2220;--ink:#e8ece4;--mut:#93a097;--line:#36403b;--yel:#ffc400;--red:#e2231a;--grn:#00a651;--amb:#ffb000}
+[data-skin=banco] body{background:radial-gradient(120% 60% at 50% 0,#1d2421,#0c0f0e 70%) fixed}
+[data-skin=banco] .tabs{background:#0c0f0e;border-bottom:1px solid #2a322e}
+[data-skin=banco] .tabs a{background:linear-gradient(#2a312d,#1a1f1c);border:1px solid #3d4741;box-shadow:inset 0 1px 0 rgba(255,255,255,.07);border-bottom:4px solid #2a312d;color:#cfd6cc;font-size:16px;letter-spacing:.04em;text-transform:uppercase}
+[data-skin=banco] .tabs a.on{background:linear-gradient(#2a312d,#1a1f1c);color:var(--yel);border-color:#3d4741;border-bottom-color:var(--yel);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 4px 12px -4px rgba(255,196,0,.55)}
+[data-skin=banco] .head h1{text-transform:uppercase;letter-spacing:.03em;color:#dfe5da}
+[data-skin=banco] .strip{background:#050706;border:2px solid #2c3430;height:16px;border-radius:4px}
+[data-skin=banco] .seq>li{background:linear-gradient(#202724,#191e1c);border-color:#323b36;border-radius:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+[data-skin=banco] .seq time{color:var(--amb);text-shadow:0 0 6px rgba(255,176,0,.45);font-variant-numeric:tabular-nums}
+/* stato come spia luminosa: grigia programmata, gialla in corso, verde fatta (il testo resta per i lettori di schermo) */
+[data-skin=banco] .badge{display:inline-block;width:14px;height:14px;padding:0;border-radius:50%;font-size:0;line-height:0;overflow:hidden;background:radial-gradient(circle at 40% 35%,#6d7670,#3a413d 70%);border:1px solid #111;flex:0 0 14px}
+[data-skin=banco] .badge.cor{background:radial-gradient(circle at 40% 35%,#fff3b0,var(--yel) 55%,#a37d00);box-shadow:0 0 9px rgba(255,196,0,.8)}
+[data-skin=banco] .badge.fat{background:radial-gradient(circle at 40% 35%,#b6ffd5,var(--grn) 55%,#00592c);box-shadow:0 0 9px rgba(0,166,81,.7)}
+[data-skin=banco] .seq>li.gap{background:none;border:0;box-shadow:none}
+[data-skin=banco] .seq .it{grid-template-columns:3.6em minmax(0,1fr) auto;gap:8px}
+[data-skin=banco] .seq .nm .tt{flex:1}
+@media (max-width:480px){[data-skin=banco] .tabs a{font-size:13px;letter-spacing:.02em;padding:10px 6px}[data-skin=banco] .seq time{font-size:18px}[data-skin=banco] .head h1{font-size:21px}}
+[data-skin=banco] .board{background:#050706;border:3px solid #2c3430;border-radius:8px;box-shadow:inset 0 0 24px rgba(0,0,0,.9),0 0 0 1px #000}
+[data-skin=banco] .what{color:var(--amb);text-shadow:0 0 10px rgba(255,176,0,.45);text-transform:uppercase;letter-spacing:.02em}
+[data-skin=banco] .num{background:#0b0f0d;border:1px solid #26302b;border-radius:6px;padding:8px 8px 6px}
+[data-skin=banco] .num b{color:var(--amb);text-shadow:0 0 8px rgba(255,176,0,.5);font-variant-numeric:tabular-nums}
+[data-skin=banco] .kind,[data-skin=banco] .num span{color:#7f8c84;text-transform:uppercase;font-size:11px;letter-spacing:.06em}
+[data-skin=banco] .ends{color:#d6ddd2}
+[data-skin=banco] .track{background:#111715;border:1px solid #2a332e;border-radius:3px}
+[data-skin=banco] .fill{background:repeating-linear-gradient(90deg,var(--amb) 0 10px,#c78500 10px 12px);border-radius:2px}
+[data-skin=banco] .card{background:linear-gradient(#1f2522,#181d1b);border-color:#323b36;border-radius:8px}
+[data-skin=banco] select,[data-skin=banco] input{background:#0b0f0d;border-color:#36403b;color:#e8ece4}
+[data-skin=banco] button{border-radius:8px;background:linear-gradient(#323a36,#232926);color:#dfe5da;border:1px solid #47524c;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 0 #090b0a;text-transform:uppercase;letter-spacing:.04em;font-size:14px}
+[data-skin=banco] button:active{transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+[data-skin=banco] button.go{background:radial-gradient(circle at 50% 35%,#3ee08a,#00a651 60%,#006b34);color:#04140b;border-color:#00a651;box-shadow:0 0 12px rgba(0,166,81,.55),0 2px 0 #02331a}
+[data-skin=banco] button.stop{background:radial-gradient(circle at 50% 35%,#ff6a5c,#e2231a 60%,#8f120d);color:#fff;border-color:#e2231a;box-shadow:0 0 12px rgba(226,35,26,.55),0 2px 0 #4a0906}
+[data-skin=banco] button.zero{background:#0b0f0d;color:var(--yel);border:1px solid var(--yel)}
+[data-skin=banco] button.end{background:radial-gradient(circle at 50% 35%,#ffffff,#e4e7e2 60%,#a9aea8);color:#111413;border-color:#fff;box-shadow:0 0 10px rgba(255,255,255,.4),0 2px 0 #555}
+[data-skin=banco] .seq button.x{background:radial-gradient(circle at 50% 35%,#ff6a5c,#e2231a 60%,#8f120d);border-color:#e2231a;color:#fff;box-shadow:0 0 8px rgba(226,35,26,.5)}
+[data-skin=banco] .seq button.piu{background:#0b0f0d;border:1px solid var(--yel);color:var(--yel);box-shadow:0 0 6px rgba(255,196,0,.4)}
+[data-skin=banco] .ico{color:var(--amb)}
+[data-skin=banco] .lim b{color:#e8ece4}
+/* carattere: approssimazione libera (Jost, stile Futura) del lettering ferroviario italiano */
+[data-skin=banco] body,[data-skin=banco] button,[data-skin=banco] select,[data-skin=banco] input,[data-skin=banco] .tabs a,[data-skin=banco] .head h1,[data-skin=banco] .seq time,[data-skin=banco] .seq time small,[data-skin=banco] .what,[data-skin=banco] .ends,[data-skin=banco] .num b,[data-skin=banco] .card h2,[data-skin=banco] .seq .man,[data-skin=banco] .seq button.x,[data-skin=banco] .seq button.piu,[data-skin=banco] .lim select.mecsel,[data-skin=banco] .seq .ops select.dur{font-family:"Jost","Futura","Century Gothic",sans-serif}
+[data-skin=banco] .what,[data-skin=banco] .head h1{font-weight:600}[data-skin=banco] .head h1{font-size:24px}[data-skin=banco] .num b,[data-skin=banco] .seq time{font-weight:500}
+/* campi della dashboard: stessa altezza e larghezza, nessuno sborda dalla sua colonna (iPhone dà ai campi orario una larghezza minima propria) */
+[data-skin=banco] .card input,[data-skin=banco] .card select{display:block;width:100%;max-width:100%;min-width:0;height:46px;margin:0;padding:0 12px;border-radius:8px;font-size:16px;line-height:46px;-webkit-appearance:none;appearance:none}
+[data-skin=banco] .card select{background-image:linear-gradient(45deg,transparent 50%,var(--amb) 50%),linear-gradient(135deg,var(--amb) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 12px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:30px}
+[data-skin=banco] .card input[type=time]{text-align:left}
+[data-skin=banco] .card input::-webkit-date-and-time-value{text-align:left;margin:0}
+[data-skin=banco] .card input::-webkit-calendar-picker-indicator{filter:invert(.8)}
+[data-skin=banco] .card .row{gap:10px 12px;align-items:end}
+[data-skin=banco] .card .row>div{min-width:0;overflow:hidden}
+[data-skin=banco] .card label{margin:10px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-skin=banco] .card .btns button{flex:1 1 100%}
+@media (max-width:380px){[data-skin=banco] .tabs a{font-size:12px;white-space:nowrap;padding:10px 4px}}
+
+/* niente titolo ripetuto sotto le schede (resta per i lettori di schermo); nella dashboard al suo posto l'icona grande dell'attività */
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.head{justify-content:space-between;align-items:center}.hico{flex:1;display:flex;align-items:center;color:var(--amb,var(--yel));min-height:0}
+.hico img.loco{width:100%;max-width:240px;height:auto;display:block;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+.hico svg{width:auto;height:64px;filter:drop-shadow(0 0 6px rgba(255,176,0,.45))}
+/* barra del completamento: con l'attività in corso si trascina */
+.track.regola{height:30px;overflow:visible;cursor:ew-resize;touch-action:none}
+.track .knob{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff3b0,var(--amb,var(--yel)) 60%,#a36a00);box-shadow:0 0 10px rgba(255,176,0,.7);pointer-events:none}
+.st .inorario{margin-left:8px;vertical-align:middle;padding:4px 10px;font-size:13px}.st .dev{font-size:18px;margin-left:2px}.st .dev.rit{color:var(--red)}.st .dev.ant{color:#3ee08a}
+.skin{margin-left:auto;min-height:34px;font-size:13px;padding:0 10px}
+
+/* pannello a un tocco (feedback di Cesare 10/12): un solo tasto per passare da un'attività alla successiva, correzione solo se serve */
+.guida{border:1px solid var(--line);border-radius:12px;background:#050605;padding:12px;margin:10px 0 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.03)}
+.gInfo{display:flex;align-items:center;gap:10px;min-height:34px}.gInfo .ico{color:var(--amb,var(--yel));flex:0 0 auto;display:flex}
+.gInfo .gT{flex:1;min-width:0}.gInfo .gT b{display:block;font-size:17px;color:var(--amb,var(--yel));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gInfo .gT small{display:block;color:var(--mut);font-size:13px;margin-top:2px}.gInfo .rit{color:var(--red);font-weight:600}.gInfo .ant{color:#3ee08a;font-weight:600}
+.gBar{height:6px;border-radius:3px;background:#1d2421;margin:9px 0 10px;overflow:hidden}.gBar div{height:100%;width:0;background:var(--amb,var(--yel));box-shadow:0 0 8px rgba(255,176,0,.6)}
+button.gAv{width:100%;min-height:64px;font-size:19px;line-height:1.15;display:block}button.gAv small{display:block;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;opacity:.85;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.gAv.pronto{animation:pulsa 1.6s ease-in-out infinite}@keyframes pulsa{50%{box-shadow:0 0 26px rgba(62,224,138,.95),0 2px 0 #02331a}}
+button.gInd{margin-top:8px;min-height:36px;font-size:14px;padding:0 12px}#bOrig.ok,button.gInd.ok{background:var(--red);color:#fff;border-color:var(--red)}
+.guida{position:relative}.gInfo{padding-right:120px}
+.fuori summary{position:absolute;top:8px;right:8px;cursor:pointer;color:var(--amb,var(--yel));font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:16px;padding:6px 11px;list-style:none;background:#141917}.fuori summary::-webkit-details-marker{display:none}
+.fuori[open] summary{background:var(--amb,var(--yel));color:#111}
+.fBox{margin:44px 0 16px;padding:10px;border:1px dashed var(--amb,var(--yel));border-radius:10px}.fT{font-size:13px;color:var(--mut);margin-bottom:4px}.fX{width:100%;margin-top:8px;min-height:36px}.qk{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}.qk button{min-height:56px;font-size:12px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;text-transform:none;letter-spacing:0}.qk button svg{height:22px;width:auto}
+.qa{display:flex;gap:6px;margin-top:6px}.qa select{flex:1;min-width:0}
+.ind{margin-top:12px}.iHd{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.iHd.iM{margin-top:26px;padding-top:14px;border-top:1px solid #2a322e}
+.iLb{font-size:15px;color:#cfd6cc;text-transform:uppercase;letter-spacing:.04em;font-weight:600}.iTot{font-size:30px;font-weight:600;color:var(--amb,var(--yel));font-variant-numeric:tabular-nums}
+.iSub{font-size:13px;color:#8f998f;margin:2px 0 10px}.iTr{display:flex;align-items:center;gap:10px;font-size:16px;margin:4px 0 14px;padding:10px 12px;border:1px solid #3d4741;border-radius:10px;background:#161a18}
+.iTr input{width:24px;height:24px;accent-color:var(--amb,var(--yel));margin:0}
+.bars{display:grid;grid-template-columns:auto 1fr;gap:9px 10px;align-items:center}.bars .bl{font-size:14px;color:#cfd6cc;line-height:1.1}.bars .bl small{display:block;font-size:11.5px;color:#8f998f}
+.bars .bt{position:relative;height:26px;display:flex;align-items:center}.bars .bf{height:100%;border-radius:4px;background:var(--c);min-width:4px}
+.bars .bv{margin-left:8px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.bars .z .bf{opacity:.35}.bars .z .bv,.bars .bl.z{color:#6b756c}
+.iTk{font-size:13px;color:#8f998f;margin-top:10px}.iNo{font-size:12px;color:#6b756c;margin-top:22px}
+@media (max-width:480px){.tabs .tl{display:none}}
+/* (Cesare 10/12) uso con una mano: "Avanti" e la correzione dell'orario stanno in una barra fissa in basso, sempre sotto il pollice */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(rgba(12,15,14,.0),#0c0f0e 18px);}
+.dock .dIn{max-width:720px;margin:0 auto}.dock .undo{margin:0 0 8px;background:#161b19;border:1px solid #36403b;border-radius:10px;padding:6px 8px}
+.dock button.gAv{min-height:72px;font-size:21px;box-shadow:0 0 14px rgba(0,166,81,.5),0 -4px 18px rgba(0,0,0,.7)}
+body.conDock{padding-bottom:120px}
+.gCo{margin-top:6px;font-size:13px;color:var(--amb,var(--yel));font-weight:600}.gCo:empty{display:none}.gCo.poco{color:#ffb74d}.gCo.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}.gCo.pau{color:#9fd39a}
+.gDl{margin-top:8px;font-size:13px;color:#ff8a80;font-weight:600}.gDl:empty{display:none}.gDl.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}
+.undo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:14px;color:var(--mut)}.undo .uB{display:flex;gap:6px;margin-left:auto}.undo button{min-height:36px;padding:0 10px;font-size:14px}
+#cPos summary{cursor:pointer;color:var(--mut);font-size:14px}
+/* vista calendario (Cesare 10/12): il turno come una giornata, attività trascinabili nel tempo */
+.cal{position:relative;margin:10px 0;border:1px solid var(--line);border-radius:10px;background:#0a0c0b;overflow:hidden}
+.cal .hr{position:absolute;left:0;right:0;border-top:1px solid #222a26;font-size:13px;color:var(--mut);padding:1px 0 0 5px;pointer-events:none}
+.cal .lin{position:absolute;left:46px;right:0;border-top:2px dashed var(--red);font-size:12.5px;color:var(--red);text-align:right;padding-right:6px;pointer-events:none;z-index:3}
+.cal .lin.dl,.cal .lin.fm{z-index:6;text-shadow:0 0 3px #000,0 0 3px #000}.cal .lin.dl{border-top:2px dotted var(--red);left:52px}
+.cal .lin.ora{border-top:2px solid var(--amb,var(--yel));color:var(--amb,var(--yel))}
+.cal .blk{position:absolute;left:52px;right:6px;border-radius:7px;background:color-mix(in srgb,var(--c) 32%,#0d100e);border:1px solid color-mix(in srgb,var(--c) 60%,#000);border-left:5px solid var(--c);padding:3px 8px 10px;overflow:hidden;touch-action:none;cursor:grab;display:flex;gap:7px;align-items:flex-start;box-sizing:border-box;-webkit-user-select:none;user-select:none;z-index:2}
+.cal .blk.fis{opacity:.5;cursor:default;touch-action:auto}.cal .blk.sel{outline:2px solid #fff;z-index:4}.cal .blk.drag{z-index:5;box-shadow:0 6px 16px rgba(0,0,0,.7)}
+.cal .blk .ico{color:var(--amb,var(--yel));display:flex;flex:0 0 auto}.cal .blk .ico svg{height:20px;width:auto}
+.cal .blk .bt{min-width:0;flex:1;line-height:1.15}.cal .blk b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;color:var(--ink)}.cal .blk small{display:block;color:#cfd6d0;font-size:13px;white-space:nowrap}
+.cal .blk .rs{position:absolute;left:0;right:0;bottom:0;height:12px;cursor:ns-resize;touch-action:none}.cal .blk .rs::after{content:"";position:absolute;left:50%;bottom:3px;width:28px;margin-left:-14px;border-top:3px double rgba(255,255,255,.55)}
+.cal .blk.fis .rs{display:none}.cal .blk.sov{left:76px;box-shadow:-3px 0 0 var(--red)}
+.cal .ins{position:absolute;left:52px;right:6px;z-index:8;background:#1c2220;border:1px solid var(--amb,var(--yel));border-radius:10px;padding:10px;box-shadow:0 8px 20px rgba(0,0,0,.7)}
+.cal .insT{font-size:13px;color:var(--amb,var(--yel));margin-bottom:6px;font-weight:600}.cal .ins select{width:100%}.cal .insB{display:flex;gap:6px;margin-top:8px}.cal .insB button{flex:1;min-height:40px}
+.bmVelo{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.25);touch-action:none}
+.cal .bm{position:absolute;left:52px;right:6px;box-sizing:border-box;z-index:51;display:flex;gap:6px;background:#1c2220;border:1px solid var(--amb,var(--yel));border-radius:10px;padding:6px;box-shadow:0 8px 20px rgba(0,0,0,.7)}.cal .bm button{flex:0 0 84px;min-height:44px;font-size:13px;padding:0 4px}.cal .bm button.x{flex-basis:124px}.cal .bm button.x{background:var(--red);color:#fff;border-color:var(--red);width:auto;height:auto;border-radius:8px}
+.cal .lin.insMk{border-top:2px solid var(--amb,var(--yel));color:var(--amb,var(--yel));text-align:left;padding-left:4px}
+.slitta{position:sticky;top:0;z-index:6;background:#1c2220;border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.slitta .sT{flex:1 1 100%;color:var(--mut)}.slitta .sT b{color:var(--amb,var(--yel))}.slitta button{min-height:38px;padding:0 9px;font-size:13px;flex:1}
+</style>
+<link rel="stylesheet" href="font/font.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d1626">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icone/icona-192.png"><link rel="apple-touch-icon" href="icone/apple-180.png">
+</head>
+<body>
+<div class="wrap">
+<nav class="tabs"><a href="#turno" id="tT"><span class="tl">Vista </span>turno</a><a href="#attivita" id="tA"><span class="tl">Dashboard </span>attività</a><a href="#indennita" id="tI">Indennità</a></nav>
+<div class="head"><h1 id="h1" class="vh">Vista turno</h1><div id="hIco" class="hico" aria-hidden="true"></div><div><label for="dd">Turno del</label><input id="dd" type="date"></div></div>
+<div class="stripw"><div class="strip" id="strip" aria-hidden="true"></div><span id="stripMk" class="mk" aria-hidden="true" hidden></span></div>
+<div class="lim" id="lim"></div>
+<p class="msg" id="msg"></p>
+<div class="guida" id="guida" hidden aria-live="polite">
+  <details class="fuori" id="fuori"><summary>Fuori programma ▾</summary>
+    <div class="fBox"><div class="fT">Inizia ora un'attività non prevista:</div><div class="qk" id="qk"></div>
+    <div class="qa"><select id="qT" aria-label="Altro tipo di attività"></select><button class="sm go" id="bQ">Inizia ora</button></div>
+    <button class="sm fX" type="button" id="bFx">Chiudi</button></div></details>
+  <div class="gInfo" id="gInfo"></div>
+  <div class="gDl" id="gDl"></div>
+  <div class="gCo" id="gCo"></div>
+  <div class="gBar" aria-hidden="true"><div id="gFill"></div></div>
+  <button class="go gAv" id="bAv"></button>
+  <button class="sm gInd" id="bInd" hidden>◂ Indietro</button>
+  <div class="undo" id="undo" hidden><span id="uT"></span><span class="uB"><button class="sm" data-d="-5">−5'</button><button class="sm" data-d="-1">−1'</button><button class="sm" data-d="1">+1'</button><button class="sm" id="bUn">Annulla</button></span></div>
+</div>
+
+<div class="dock" id="dock" hidden><div class="dIn" id="dIn"></div></div>
+<script>(function(){ const d = document.getElementById("dIn"); d.append(document.getElementById("undo"), document.getElementById("bAv")); })();</script>
+
+<section id="vT">
+  <div class="modbar"><button id="bCal" class="sm" hidden>Vista calendario</button><button id="bOrig" class="sm" hidden>Turno originale</button><button id="bAnn" class="sm" hidden>Annulla</button><button id="bMod" class="sm">Modifica turno</button></div>
+  <p class="hint" id="bozza" hidden></p>
+  <ol class="seq" id="seq"></ol>
+  <div class="slitta" id="slitta" hidden></div>
+  <div class="cal" id="cal" hidden></div>
+  <p class="hint" id="calH" hidden>Calendario: trascina un'attività per spostarla nel tempo (scatti di 5', si aggancia alla vicina se ci arrivi a meno di 5'); trascina la riga in basso per cambiarne la durata. Se sposti un'attività in basso (o la allunghi), quelle attaccate sotto di lei scendono insieme e quelle che verrebbero coperte vengono spinte in basso. Tieni premuto uno spazio vuoto per inserire lì una nuova attività. Tocca un'attività per aprirla o eliminarla (tocca di nuovo nello stesso punto per eliminarla). Le attività fatte o in corso restano ferme. Per scorrere la pagina usa la colonna delle ore a sinistra.</p>
+  <div class="card" id="addEnd" hidden><h2>Aggiungi un'attività</h2><div class="add" style="border:0;padding:4px 0 0"><select id="aT" aria-label="Tipo di attività"></select><button class="go" id="bAdd">Aggiungi</button></div></div>
+  <p class="hint">Con "Modifica turno" compaiono i comandi per cambiare il turno: "+" sopra o sotto un'attività ne aggiunge una in quel punto, la ✕ la elimina. Con "Apri" l'attività si apre nella dashboard, dove la modifichi. Per spostarla trascina "⠿ Sposta", oppure tieni premuta l'attività e trascinala (da tastiera: Alt + frecce); quella in corso resta ferma. Il menu dei minuti cambia la durata. Il registro turni lo scrive registro-turni quando lo chiedi.</p>
+  <div class="btns"><button id="bFine">Fine servizio</button></div>
+</section>
+
+<section id="vA" hidden>
+  <div class="board" aria-live="polite">
+    <div class="kind" id="bK"></div>
+    <div class="what" id="bW"></div>
+    <div class="ends" id="bE"><span id="eA"></span><span id="eB"></span></div>
+    <div class="track" id="track"><div class="fill" id="fill"></div><span class="knob" id="knob" hidden></span></div>
+    <div class="nums">
+      <div class="num"><b id="nP">0%</b><span>avanzamento</span></div>
+      <div class="num"><b id="nR">--</b><span id="nRl">mancano</span></div>
+      <div class="num"><b id="nE">--:--</b><span>fine stimata</span></div>
+    </div>
+    <div class="st" id="st"></div>
+    <div class="st dlA" id="dlA" hidden></div>
+  </div>
+  <div class="nav"><button class="sm" id="bPrev">‹ Precedente</button><span class="hint" id="pos1"></span><button class="sm" id="bNext">Successiva ›</button></div>
+  <div class="btns"><button class="go" id="bGo">Inizia</button><button class="stop" id="bStop">Fermo</button><button class="end" id="bEnd">Termina</button><button class="zero" id="bZero" hidden>Azzera</button></div>
+  <details class="card" id="cPos"><summary>Correggi con la posizione (facoltativo)</summary>
+    <label for="pos">Posizione: incolla le coordinate dal punto blu di Google Maps</label>
+    <input id="pos" placeholder="46.0321, 8.5520" autocomplete="off">
+    <div class="btns"><button id="bPos">Aggiorna con la posizione</button></div>
+    <p class="hint">Proiettata sul percorso stradale salvato (Mapbox, calcolato una volta). Senza percorso o lontano dalla strada: linea d'aria. I minuti restano quelli dei turni BLS.</p>
+  </details>
+  <div class="card">
+    <h2>Dati dell'attività</h2>
+    <label for="fT">Attività</label><select id="fT"></select>
+    <div id="rPresa" hidden><label for="fPr">Presa in carico del treno (per la deadline)</label><select id="fPr"><option value="">Automatica (regole della skill)</option><option value="arrivo">Treno in arrivo: deadline sull'arrivo</option><option value="origine">Treno con origine: deadline sulla partenza</option></select></div>
+    <div class="row" id="rTr"><div><label for="fN">Treno</label><input id="fN" inputmode="numeric"></div><div><label for="fL">Locomotiva</label><input id="fL" placeholder="474 016"></div></div>
+    <div id="rAu"><label for="fR">Tratta in auto</label><select id="fR"></select></div>
+    <div class="row"><div><label for="fDa">Da</label><input id="fDa" list="loc"></div><div><label for="fA">A</label><input id="fA" list="loc"></div></div>
+    <datalist id="loc"></datalist>
+    <div class="row"><div><label for="fPi" id="lPi">Inizio programmato</label><input id="fPi" type="time"></div><div id="wDur"><label for="fD">Durata prevista (min)</label><input id="fD" type="number" inputmode="numeric" min="0" max="900"></div><div id="wArr" hidden><label for="fAr">Arrivo programmato</label><input id="fAr" type="time"></div></div>
+    <div class="row"><div><label for="fI">Inizio effettivo</label><input id="fI" type="time"></div><div><label for="fF">Fine effettiva</label><input id="fF" type="time"></div></div>
+    <label for="fNo">Note</label><input id="fNo">
+    <div class="btns"><button class="go" id="bSave">Salva modifiche</button></div>
+  </div>
+</section>
+
+<section id="vI" hidden>
+  <div class="ind">
+    <div class="iHd"><span class="iLb" id="iL1">Questo turno</span><span class="iTot" id="iT1"></span></div>
+    <div class="iSub" id="iS1"></div>
+    <label class="iTr"><input type="checkbox" id="iTras"> Trasferta: sono uscito dalla sede</label>
+    <div class="bars" id="iB1"></div>
+    <div class="iTk" id="iK1"></div>
+    <div class="iHd iM"><span class="iLb" id="iL2"></span><span class="iTot" id="iT2"></span></div>
+    <div class="iSub" id="iS2"></div>
+    <div class="bars" id="iB2"></div>
+    <div class="iTk" id="iK2"></div>
+    <p class="iNo">Stima con gli importi del foglio Indennità del registro (ancora da verificare). Il ticket non entra nel netto.</p>
+  </div>
+</section>
+<p class="hint" id="save">Salvataggio: in attesa.</p>
+<div class="btns" id="dati"><button class="sm" id="bImp">Importa file</button><button class="sm" id="bEsp">Esporta dati</button><input type="file" id="fImp" accept=".json,application/json" hidden></div>
+</div>
+
+<script>
+{
+const L = {DOII:[46.1050,8.2930,"Domo II"],LUI:[46.0022,8.7436,"Luino"],NOV:[45.4600,8.6020,"Novara B."],BUS:[45.6077,8.8565,"Busto A."],CHI:[45.8323,9.0313,"Chiasso"],GAL:[45.6597,8.7930,"Gallarate"]};
+const P = {"fonte":"Mapbox Directions, profilo driving (traffico tipico), calcolato il 2026-12-08","nota":"Durate Mapbox solo indicative: per deadline e fine servizio valgono i tempi dei turni BLS. La polilinea serve solo a proiettare la posizione lungo il percorso. Domo II-Luino calcolato escludendo il traghetto Intra-Laveno.","coordinate":"[lat, lon]","tratte":{"DOII-LUI":{"km":117.3,"min_mapbox":109,"km_polilinea":111.9,"punti":[[46.105,8.29299],[46.10205,8.29044],[46.10128,8.29379],[46.1001,8.29465],[46.09418,8.28819],[46.08826,8.28173],[46.07846,8.27971],[46.06866,8.27768],[46.05886,8.27566],[46.05174,8.26998],[46.04463,8.2643],[46.03713,8.27237],[46.02964,8.28043],[46.02394,8.27762],[46.01824,8.2748],[46.00935,8.27839],[46.00046,8.28198],[45.99733,8.29307],[45.99419,8.30415],[45.99106,8.31524],[45.99044,8.32856],[45.98981,8.34189],[45.98919,8.35521],[45.98856,8.36853],[45.98794,8.38185],[45.98731,8.39518],[45.98669,8.4085],[45.98083,8.41486],[45.97496,8.42123],[45.9691,8.42759],[45.95962,8.42722],[45.95013,8.42685],[45.94065,8.42648],[45.93704,8.43378],[45.93344,8.44107],[45.93289,8.45345],[45.93234,8.46584],[45.92818,8.47385],[45.92403,8.48185],[45.91728,8.48443],[45.91053,8.48701],[45.90552,8.49417],[45.90052,8.50132],[45.89551,8.50848],[45.88653,8.51382],[45.87754,8.51916],[45.87425,8.52902],[45.87096,8.53888],[45.86097,8.53828],[45.85098,8.53768],[45.84099,8.53708],[45.83101,8.53648],[45.82102,8.53588],[45.81103,8.53528],[45.80324,8.53042],[45.79544,8.52555],[45.78872,8.51785],[45.782,8.51015],[45.77528,8.50245],[45.76856,8.49475],[45.7606,8.49737],[45.75264,8.49998],[45.74468,8.5026],[45.73672,8.50522],[45.72988,8.51478],[45.72305,8.52435],[45.71621,8.53391],[45.71216,8.54112],[45.70812,8.54833],[45.70644,8.56176],[45.70476,8.57518],[45.70308,8.58861],[45.7014,8.60204],[45.69972,8.61546],[45.69804,8.62889],[45.69975,8.63668],[45.70146,8.64446],[45.70703,8.65226],[45.7126,8.66005],[45.71817,8.66785],[45.72087,8.67248],[45.72106,8.67943],[45.7228,8.67902],[45.73018,8.67905],[45.73755,8.67908],[45.74215,8.67574],[45.74676,8.67241],[45.75529,8.67468],[45.76382,8.67694],[45.77235,8.67921],[45.77923,8.6796],[45.78611,8.67999],[45.79511,8.67415],[45.80412,8.66832],[45.80992,8.67444],[45.81571,8.68057],[45.82158,8.67564],[45.82746,8.67072],[45.83241,8.6685],[45.83735,8.66629],[45.84345,8.6708],[45.8509,8.67153],[45.85836,8.67226],[45.86445,8.67221],[45.87053,8.67216],[45.87457,8.67453],[45.88148,8.67161],[45.89076,8.6703],[45.89166,8.68087],[45.89256,8.69144],[45.89669,8.69883],[45.90081,8.70623],[45.90657,8.71634],[45.90518,8.72672],[45.90573,8.7368],[45.90629,8.74688],[45.9124,8.75712],[45.9185,8.76735],[45.92355,8.77125],[45.9286,8.77515],[45.93821,8.77135],[45.94782,8.76756],[45.95357,8.76521],[45.96088,8.76127],[45.96818,8.75734],[45.97548,8.75341],[45.98279,8.74947],[45.98508,8.75018],[45.99129,8.74749],[45.99642,8.74415],[45.99739,8.74631],[45.99912,8.74486],[46.00019,8.74482],[46.00169,8.74504],[46.00245,8.74573],[46.00253,8.74504],[46.00221,8.74364]]},"LUI-DOII":{"km":116.2,"min_mapbox":106,"km_polilinea":111.6,"punti":[[46.00221,8.74364],[46.00281,8.74237],[45.99939,8.73588],[45.99586,8.73246],[45.99385,8.73268],[45.98766,8.73701],[45.98147,8.74135],[45.9752,8.74576],[45.96894,8.75018],[45.96267,8.75459],[45.95727,8.76076],[45.95374,8.76471],[45.94816,8.76721],[45.93859,8.77109],[45.92903,8.77498],[45.92389,8.77125],[45.91875,8.76752],[45.91252,8.7572],[45.90629,8.74688],[45.90446,8.734],[45.9044,8.73318],[45.89764,8.73397],[45.89446,8.72524],[45.89127,8.71651],[45.88783,8.7067],[45.88439,8.69689],[45.88095,8.68708],[45.87751,8.67727],[45.87345,8.67634],[45.87457,8.67453],[45.87098,8.67218],[45.8647,8.67213],[45.85842,8.67207],[45.85109,8.67142],[45.84376,8.67078],[45.83736,8.66616],[45.83248,8.66829],[45.82759,8.67042],[45.82165,8.67544],[45.8157,8.68045],[45.80993,8.67432],[45.80417,8.6682],[45.79513,8.67404],[45.78609,8.67988],[45.77938,8.67943],[45.77266,8.67898],[45.76561,8.67852],[45.75855,8.67806],[45.75276,8.67507],[45.74697,8.67207],[45.74237,8.67531],[45.73778,8.67855],[45.73028,8.67723],[45.72278,8.67592],[45.71977,8.66828],[45.71369,8.6603],[45.70762,8.65231],[45.70154,8.64433],[45.69836,8.63156],[45.70013,8.6184],[45.7019,8.60524],[45.70366,8.59209],[45.70543,8.57893],[45.7072,8.56577],[45.70811,8.55568],[45.70903,8.54558],[45.71486,8.53657],[45.72068,8.52755],[45.7265,8.51854],[45.73233,8.50953],[45.74094,8.50591],[45.74954,8.50229],[45.75815,8.49866],[45.76676,8.49504],[45.77415,8.50182],[45.78154,8.50859],[45.78893,8.51537],[45.79632,8.52215],[45.80371,8.52892],[45.8111,8.5357],[45.81974,8.53615],[45.82837,8.5366],[45.83701,8.53705],[45.84565,8.53751],[45.85429,8.53796],[45.86292,8.53841],[45.87156,8.53886],[45.87462,8.52913],[45.87768,8.51939],[45.88659,8.51408],[45.89551,8.50876],[45.90054,8.50157],[45.90558,8.49439],[45.91061,8.4872],[45.91736,8.48458],[45.92411,8.48196],[45.92836,8.47362],[45.93261,8.46527],[45.93308,8.45318],[45.93354,8.44109],[45.93713,8.43381],[45.94072,8.42654],[45.95019,8.42693],[45.95965,8.42732],[45.96912,8.42771],[45.975,8.42132],[45.98088,8.41494],[45.98676,8.40855],[45.98739,8.39522],[45.98801,8.38189],[45.98864,8.36856],[45.98927,8.35523],[45.9899,8.3419],[45.99052,8.32857],[45.99115,8.31524],[45.99428,8.30417],[45.9974,8.29311],[46.00053,8.28204],[46.00938,8.27848],[46.01824,8.27492],[46.02395,8.27773],[46.02966,8.28054],[46.03714,8.27248],[46.04463,8.26441],[46.05263,8.26836],[46.06063,8.27232],[46.06864,8.27627],[46.07664,8.28023],[46.08464,8.28418],[46.08795,8.28194],[46.09403,8.2883],[46.1001,8.29465],[46.10145,8.29346],[46.10377,8.2951],[46.10205,8.29044],[46.105,8.29299]]},"DOII-NOV":{"km":113.5,"min_mapbox":76,"km_polilinea":107.7,"punti":[[46.105,8.29299],[46.10205,8.29044],[46.10128,8.29379],[46.1001,8.29465],[46.09418,8.28819],[46.08826,8.28173],[46.07953,8.27824],[46.07081,8.27476],[46.06208,8.27127],[46.05336,8.26779],[46.04463,8.2643],[46.03713,8.27237],[46.02964,8.28043],[46.02235,8.28082],[46.01505,8.2812],[46.00775,8.28159],[46.00046,8.28198],[45.99908,8.29463],[45.99771,8.30728],[45.99633,8.31994],[45.99495,8.33259],[45.99357,8.34524],[45.9922,8.35789],[45.99082,8.37054],[45.98944,8.3832],[45.98807,8.39585],[45.98669,8.4085],[45.98083,8.41486],[45.97496,8.42123],[45.9691,8.42759],[45.95962,8.42722],[45.95013,8.42685],[45.94065,8.42648],[45.93733,8.43755],[45.934,8.44863],[45.93068,8.4597],[45.92735,8.47078],[45.92403,8.48185],[45.91628,8.48807],[45.90853,8.49429],[45.90078,8.50051],[45.89304,8.50672],[45.88529,8.51294],[45.87754,8.51916],[45.87425,8.52902],[45.87096,8.53888],[45.8624,8.53837],[45.85384,8.53785],[45.84528,8.53734],[45.83671,8.53682],[45.82815,8.53631],[45.81959,8.53579],[45.81103,8.53528],[45.80395,8.52853],[45.79687,8.52177],[45.78979,8.51502],[45.78272,8.50826],[45.77564,8.5015],[45.76856,8.49475],[45.7606,8.49737],[45.75264,8.49998],[45.74468,8.5026],[45.73672,8.50522],[45.72988,8.51478],[45.72305,8.52435],[45.71621,8.53391],[45.70707,8.53541],[45.69793,8.53691],[45.68879,8.53841],[45.67965,8.53991],[45.6749,8.52814],[45.67015,8.51637],[45.6654,8.5046],[45.66065,8.49283],[45.6559,8.48106],[45.65115,8.46929],[45.6449,8.46095],[45.63865,8.45261],[45.63241,8.44427],[45.62616,8.43593],[45.61991,8.42759],[45.61367,8.41925],[45.60742,8.41091],[45.60117,8.40257],[45.5921,8.40576],[45.58303,8.40895],[45.57396,8.41214],[45.56489,8.41533],[45.55582,8.41852],[45.54675,8.42171],[45.53768,8.4249],[45.5286,8.4281],[45.51953,8.43129],[45.51046,8.43448],[45.50139,8.43767],[45.49232,8.44086],[45.48325,8.44405],[45.47418,8.44724],[45.46511,8.45043],[45.46611,8.46357],[45.4671,8.47672],[45.4681,8.48986],[45.4691,8.50301],[45.47009,8.51615],[45.47109,8.52929],[45.47208,8.54244],[45.47308,8.55558],[45.47407,8.56491],[45.47507,8.57425],[45.4766,8.57084],[45.47756,8.58099],[45.4719,8.58652],[45.46623,8.59204],[45.46104,8.59544],[45.45584,8.59884],[45.45522,8.59977],[45.45572,8.60221],[45.45907,8.60108]]},"NOV-DOII":{"km":112.3,"min_mapbox":73,"km_polilinea":108.0,"punti":[[45.45907,8.60108],[45.45572,8.60221],[45.45522,8.59977],[45.45573,8.59938],[45.4608,8.59602],[45.46586,8.59266],[45.47192,8.58706],[45.47798,8.58147],[45.47633,8.5711],[45.47523,8.57476],[45.47542,8.57041],[45.47431,8.5571],[45.4732,8.54378],[45.47208,8.53046],[45.47097,8.51715],[45.46986,8.50384],[45.46874,8.49052],[45.46763,8.4772],[45.46652,8.46389],[45.4666,8.45667],[45.47564,8.4531],[45.48467,8.44952],[45.49371,8.44595],[45.50275,8.44238],[45.51178,8.4388],[45.52082,8.43523],[45.52986,8.43166],[45.53889,8.42808],[45.54793,8.42451],[45.55697,8.42094],[45.566,8.41736],[45.57504,8.41379],[45.58408,8.41022],[45.59311,8.40664],[45.60215,8.40307],[45.60914,8.41255],[45.61613,8.42202],[45.62312,8.4315],[45.6301,8.44097],[45.63709,8.45045],[45.64408,8.45992],[45.65107,8.4694],[45.65561,8.4809],[45.66015,8.49239],[45.66469,8.50389],[45.66923,8.51539],[45.67377,8.52688],[45.67831,8.53838],[45.68552,8.53975],[45.69274,8.54112],[45.70186,8.54153],[45.71099,8.54193],[45.71728,8.5329],[45.72356,8.52388],[45.72985,8.51485],[45.73613,8.50582],[45.74424,8.50309],[45.75235,8.50036],[45.76045,8.49763],[45.76856,8.4949],[45.77565,8.5017],[45.78274,8.5085],[45.78983,8.5153],[45.79692,8.5221],[45.80401,8.5289],[45.8111,8.5357],[45.81966,8.5362],[45.82823,8.53671],[45.83679,8.53721],[45.84535,8.53772],[45.85391,8.53822],[45.86248,8.53873],[45.87104,8.53923],[45.87436,8.52931],[45.87768,8.51939],[45.88542,8.51315],[45.89316,8.50691],[45.90089,8.50068],[45.90863,8.49444],[45.91637,8.4882],[45.92411,8.48196],[45.92743,8.47088],[45.93075,8.45979],[45.93408,8.44871],[45.9374,8.43762],[45.94072,8.42654],[45.95019,8.42693],[45.95965,8.42732],[45.96912,8.42771],[45.975,8.42132],[45.98088,8.41494],[45.98676,8.40855],[45.98814,8.3959],[45.98951,8.38325],[45.99089,8.3706],[45.99227,8.35795],[45.99365,8.3453],[45.99502,8.33264],[45.9964,8.31999],[45.99778,8.30734],[45.99915,8.29469],[46.00053,8.28204],[46.00781,8.28167],[46.0151,8.28129],[46.02238,8.28092],[46.02966,8.28054],[46.03714,8.27248],[46.04463,8.26441],[46.05263,8.26836],[46.06063,8.27232],[46.06864,8.27627],[46.07664,8.28023],[46.08464,8.28418],[46.08795,8.28194],[46.09403,8.2883],[46.1001,8.29465],[46.10145,8.29346],[46.10377,8.2951],[46.10205,8.29044],[46.105,8.29299]]},"DOII-BUS":{"km":98.8,"min_mapbox":74,"km_polilinea":95.2,"punti":[[46.105,8.29299],[46.10205,8.29044],[46.10128,8.29379],[46.1001,8.29465],[46.09418,8.28819],[46.08826,8.28173],[46.08091,8.28021],[46.07356,8.27869],[46.06621,8.27718],[46.05886,8.27566],[46.05174,8.26998],[46.04463,8.2643],[46.03963,8.26968],[46.03464,8.27505],[46.02964,8.28043],[46.02394,8.27762],[46.01824,8.2748],[46.01231,8.27719],[46.00639,8.27959],[46.00046,8.28198],[45.99733,8.29307],[45.99419,8.30415],[45.99106,8.31524],[45.99051,8.3269],[45.98997,8.33855],[45.98942,8.35021],[45.98888,8.36187],[45.98833,8.37353],[45.98778,8.38518],[45.98724,8.39684],[45.98669,8.4085],[45.98083,8.41486],[45.97496,8.42123],[45.9691,8.42759],[45.96199,8.42731],[45.95488,8.42704],[45.94776,8.42676],[45.94065,8.42648],[45.93704,8.43378],[45.93344,8.44107],[45.93307,8.44933],[45.93271,8.45758],[45.93234,8.46584],[45.92818,8.47385],[45.92403,8.48185],[45.91728,8.48443],[45.91053,8.48701],[45.90552,8.49417],[45.90052,8.50132],[45.89551,8.50848],[45.88952,8.51204],[45.88353,8.5156],[45.87754,8.51916],[45.87425,8.52902],[45.87096,8.53888],[45.86347,8.53843],[45.85598,8.53798],[45.84849,8.53753],[45.84099,8.53708],[45.8335,8.53663],[45.82601,8.53618],[45.81852,8.53573],[45.81103,8.53528],[45.80324,8.53042],[45.79544,8.52555],[45.79006,8.51939],[45.78469,8.51323],[45.77931,8.50707],[45.77394,8.50091],[45.76856,8.49475],[45.7606,8.49737],[45.75264,8.49998],[45.74468,8.5026],[45.73672,8.50522],[45.73159,8.51239],[45.72646,8.51957],[45.72134,8.52674],[45.71621,8.53391],[45.71216,8.54112],[45.70812,8.54833],[45.70668,8.55984],[45.70524,8.57135],[45.7038,8.58286],[45.70236,8.59436],[45.70092,8.60587],[45.69948,8.61738],[45.69804,8.62889],[45.69975,8.63668],[45.70146,8.64446],[45.70616,8.65132],[45.71085,8.65817],[45.71555,8.66503],[45.72025,8.67189],[45.72005,8.68076],[45.71986,8.68962],[45.71966,8.69849],[45.71543,8.70793],[45.71119,8.71736],[45.70696,8.7268],[45.70273,8.73624],[45.69849,8.74567],[45.69426,8.75511],[45.69115,8.76623],[45.68805,8.77736],[45.68494,8.78848],[45.68017,8.79463],[45.6754,8.80079],[45.66936,8.80128],[45.66331,8.80177],[45.65896,8.81209],[45.65461,8.82241],[45.65025,8.83274],[45.6459,8.84306],[45.64155,8.85338],[45.63739,8.8516],[45.63777,8.85059],[45.63661,8.85769],[45.63318,8.85825],[45.63095,8.85784],[45.62774,8.85781],[45.62435,8.85595],[45.62513,8.85122],[45.62415,8.85081],[45.62291,8.85199],[45.61827,8.85387],[45.61364,8.85589],[45.60937,8.85816],[45.60799,8.85834],[45.60786,8.85598],[45.60772,8.856],[45.60775,8.85655],[45.6077,8.85656]]},"BUS-DOII":{"km":98.8,"min_mapbox":74,"km_polilinea":95.2,"punti":[[45.6077,8.85656],[45.60775,8.85658],[45.60789,8.85657],[45.60816,8.85957],[45.61348,8.8561],[45.61809,8.85418],[45.62291,8.85199],[45.62301,8.8584],[45.62436,8.8582],[45.63064,8.85816],[45.63281,8.85844],[45.6366,8.85899],[45.63687,8.85622],[45.63907,8.85503],[45.64313,8.84616],[45.64718,8.8373],[45.65124,8.82843],[45.6553,8.81956],[45.65935,8.8107],[45.66341,8.80183],[45.6685,8.80154],[45.67359,8.80125],[45.6793,8.79491],[45.68501,8.78857],[45.68814,8.77742],[45.69126,8.76626],[45.69439,8.75511],[45.69864,8.74554],[45.70289,8.73597],[45.70714,8.7264],[45.71139,8.71682],[45.71564,8.70725],[45.71989,8.69768],[45.72005,8.68906],[45.72021,8.68043],[45.72037,8.67181],[45.71566,8.66494],[45.71095,8.65807],[45.70625,8.6512],[45.70154,8.64433],[45.69991,8.63756],[45.69828,8.63079],[45.69977,8.61995],[45.70125,8.60912],[45.70274,8.59828],[45.70423,8.58744],[45.70571,8.57661],[45.7072,8.56577],[45.70811,8.55568],[45.70903,8.54558],[45.71369,8.53837],[45.71835,8.53116],[45.72301,8.52395],[45.72767,8.51674],[45.73233,8.50953],[45.73922,8.50663],[45.7461,8.50373],[45.75299,8.50084],[45.75987,8.49794],[45.76676,8.49504],[45.77309,8.50085],[45.77943,8.50666],[45.78576,8.51247],[45.7921,8.51827],[45.79843,8.52408],[45.80477,8.52989],[45.8111,8.5357],[45.81866,8.53609],[45.82622,8.53649],[45.83377,8.53688],[45.84133,8.53728],[45.84889,8.53768],[45.85645,8.53807],[45.864,8.53847],[45.87156,8.53886],[45.87462,8.52913],[45.87768,8.51939],[45.88362,8.51585],[45.88957,8.5123],[45.89551,8.50876],[45.90054,8.50157],[45.90558,8.49439],[45.91061,8.4872],[45.91736,8.48458],[45.92411,8.48196],[45.92836,8.47362],[45.93261,8.46527],[45.93308,8.45318],[45.93354,8.44109],[45.93713,8.43381],[45.94072,8.42654],[45.94782,8.42683],[45.95492,8.42713],[45.96202,8.42742],[45.96912,8.42771],[45.975,8.42132],[45.98088,8.41494],[45.98676,8.40855],[45.98731,8.39689],[45.98786,8.38522],[45.98841,8.37356],[45.98895,8.3619],[45.9895,8.35023],[45.99005,8.33857],[45.9906,8.3269],[45.99115,8.31524],[45.99428,8.30417],[45.9974,8.29311],[46.00053,8.28204],[46.00643,8.27967],[46.01234,8.27729],[46.01824,8.27492],[46.02395,8.27773],[46.02966,8.28054],[46.03465,8.27516],[46.03964,8.26979],[46.04463,8.26441],[46.05263,8.26836],[46.06063,8.27232],[46.06864,8.27627],[46.07664,8.28023],[46.08464,8.28418],[46.08795,8.28194],[46.09403,8.2883],[46.1001,8.29465],[46.10145,8.29346],[46.10377,8.2951],[46.10205,8.29044],[46.105,8.29299]]},"CHI-DOII":{"km":130.4,"min_mapbox":86,"km_polilinea":126.6,"punti":[[45.83263,9.03094],[45.83272,9.03076],[45.83669,9.02459],[45.83872,9.02101],[45.83907,9.02039],[45.84222,9.01361],[45.84051,9.02011],[45.84042,9.03178],[45.84033,9.04346],[45.83039,9.04161],[45.82153,9.05071],[45.81268,9.05981],[45.8039,9.0542],[45.79512,9.04859],[45.78652,9.04832],[45.77793,9.04805],[45.76933,9.04778],[45.7595,9.04238],[45.74968,9.03699],[45.73985,9.03159],[45.7289,9.02859],[45.71796,9.02558],[45.70701,9.02258],[45.69607,9.01957],[45.68512,9.01657],[45.68215,9.01618],[45.67769,9.01077],[45.67703,8.99974],[45.67637,8.9887],[45.67571,8.97767],[45.66839,8.96731],[45.66106,8.95695],[45.66056,8.94164],[45.66006,8.92633],[45.65957,8.91101],[45.65907,8.8957],[45.65857,8.88039],[45.65564,8.86838],[45.6527,8.85638],[45.64977,8.84437],[45.64856,8.83724],[45.65339,8.82564],[45.65822,8.81403],[45.66305,8.80243],[45.67359,8.80125],[45.6793,8.79491],[45.68501,8.78857],[45.68814,8.77742],[45.69126,8.76626],[45.69439,8.75511],[45.69949,8.74362],[45.70459,8.73214],[45.70969,8.72065],[45.71479,8.70917],[45.71989,8.69768],[45.72013,8.68474],[45.72037,8.67181],[45.71409,8.66265],[45.70782,8.65349],[45.70154,8.64433],[45.69828,8.63079],[45.70006,8.61779],[45.70185,8.60478],[45.70363,8.59178],[45.70542,8.57877],[45.7072,8.56577],[45.70811,8.55568],[45.70903,8.54558],[45.71486,8.53657],[45.72068,8.52755],[45.7265,8.51854],[45.73233,8.50953],[45.74094,8.50591],[45.74954,8.50229],[45.75815,8.49866],[45.76676,8.49504],[45.77563,8.50317],[45.7845,8.5113],[45.79336,8.51944],[45.80223,8.52757],[45.8111,8.5357],[45.82118,8.53623],[45.83125,8.53675],[45.84133,8.53728],[45.85141,8.53781],[45.86148,8.53833],[45.87156,8.53886],[45.87462,8.52913],[45.87768,8.51939],[45.88659,8.51408],[45.89551,8.50876],[45.90306,8.49798],[45.91061,8.4872],[45.91736,8.48458],[45.92411,8.48196],[45.92836,8.47362],[45.93261,8.46527],[45.93308,8.45318],[45.93354,8.44109],[45.93713,8.43381],[45.94072,8.42654],[45.95019,8.42693],[45.95965,8.42732],[45.96912,8.42771],[45.97794,8.41813],[45.98676,8.40855],[45.98749,8.393],[45.98822,8.37745],[45.98895,8.3619],[45.98969,8.34634],[45.99042,8.33079],[45.99115,8.31524],[45.99428,8.30417],[45.9974,8.29311],[46.00053,8.28204],[46.00938,8.27848],[46.01824,8.27492],[46.02395,8.27773],[46.02966,8.28054],[46.03714,8.27248],[46.04463,8.26441],[46.05463,8.26935],[46.06463,8.27429],[46.07464,8.27924],[46.08464,8.28418],[46.08795,8.28194],[46.09403,8.2883],[46.1001,8.29465],[46.10145,8.29346],[46.10377,8.2951],[46.10205,8.29044],[46.105,8.29299]]},"DOII-CHI":{"km":127.8,"min_mapbox":88,"km_polilinea":123.7,"punti":[[46.105,8.29299],[46.10205,8.29044],[46.10128,8.29379],[46.1001,8.29465],[46.09418,8.28819],[46.08826,8.28173],[46.07846,8.27971],[46.06866,8.27768],[46.05886,8.27566],[46.05174,8.26998],[46.04463,8.2643],[46.03713,8.27237],[46.02964,8.28043],[46.02394,8.27762],[46.01824,8.2748],[46.00935,8.27839],[46.00046,8.28198],[45.99733,8.29307],[45.99419,8.30415],[45.99106,8.31524],[45.99033,8.33078],[45.9896,8.34633],[45.98888,8.36187],[45.98815,8.37741],[45.98742,8.39296],[45.98669,8.4085],[45.9779,8.41804],[45.9691,8.42759],[45.95962,8.42722],[45.95013,8.42685],[45.94065,8.42648],[45.93704,8.43378],[45.93344,8.44107],[45.93289,8.45345],[45.93234,8.46584],[45.92818,8.47385],[45.92403,8.48185],[45.91728,8.48443],[45.91053,8.48701],[45.90302,8.49775],[45.89551,8.50848],[45.88653,8.51382],[45.87754,8.51916],[45.87425,8.52902],[45.87096,8.53888],[45.86097,8.53828],[45.85098,8.53768],[45.84099,8.53708],[45.83101,8.53648],[45.82102,8.53588],[45.81103,8.53528],[45.80324,8.53042],[45.79544,8.52555],[45.78872,8.51785],[45.782,8.51015],[45.77528,8.50245],[45.76856,8.49475],[45.75795,8.49824],[45.74733,8.50173],[45.73672,8.50522],[45.72988,8.51478],[45.72305,8.52435],[45.71621,8.53391],[45.71216,8.54112],[45.70812,8.54833],[45.70644,8.56176],[45.70476,8.57518],[45.70308,8.58861],[45.7014,8.60204],[45.69972,8.61546],[45.69804,8.62889],[45.69975,8.63668],[45.70146,8.64446],[45.70772,8.6536],[45.71399,8.66275],[45.72025,8.67189],[45.71995,8.68519],[45.71966,8.69849],[45.71458,8.70981],[45.7095,8.72114],[45.70442,8.73246],[45.69934,8.74379],[45.69426,8.75511],[45.69115,8.76623],[45.68805,8.77736],[45.68494,8.78848],[45.68017,8.79463],[45.6754,8.80079],[45.66971,8.80078],[45.66402,8.80078],[45.65901,8.8124],[45.65401,8.82401],[45.649,8.83563],[45.64329,8.83857],[45.64985,8.84501],[45.65262,8.85652],[45.65539,8.86803],[45.65816,8.87954],[45.65869,8.89487],[45.65921,8.9102],[45.65974,8.92554],[45.66026,8.94087],[45.66079,8.9562],[45.6682,8.967],[45.67561,8.97779],[45.67646,8.99184],[45.6773,9.00589],[45.67675,9.01186],[45.67717,9.01762],[45.68755,9.01996],[45.69793,9.0223],[45.70831,9.02464],[45.71869,9.02698],[45.72907,9.02932],[45.73945,9.03166],[45.7481,9.03616],[45.75676,9.04065],[45.76542,9.04514],[45.77407,9.04964],[45.78458,9.04919],[45.79509,9.04873],[45.80369,9.05431],[45.81229,9.05989],[45.81899,9.05265],[45.82569,9.0454],[45.8271,9.04733],[45.82766,9.04704],[45.83167,9.03556],[45.83387,9.03453],[45.83464,9.03277],[45.83342,9.03102],[45.83321,9.0316],[45.83275,9.03096],[45.83263,9.03094]]},"GAL-DOII":{"km":89.5,"min_mapbox":61,"km_polilinea":86.7,"punti":[[45.65971,8.79302],[45.65976,8.79296],[45.66014,8.79174],[45.66122,8.79196],[45.66235,8.79217],[45.66613,8.79257],[45.66722,8.79414],[45.66803,8.80054],[45.67359,8.80125],[45.6793,8.79491],[45.68501,8.78857],[45.68735,8.78021],[45.6897,8.77184],[45.69205,8.76347],[45.69439,8.75511],[45.69803,8.74691],[45.70168,8.7387],[45.70532,8.7305],[45.70896,8.72229],[45.7126,8.71409],[45.71625,8.70588],[45.71989,8.69768],[45.72005,8.68906],[45.72021,8.68043],[45.72037,8.67181],[45.71566,8.66494],[45.71095,8.65807],[45.70625,8.6512],[45.70154,8.64433],[45.69991,8.63756],[45.69828,8.63079],[45.69977,8.61995],[45.70125,8.60912],[45.70274,8.59828],[45.70423,8.58744],[45.70571,8.57661],[45.7072,8.56577],[45.70811,8.55568],[45.70903,8.54558],[45.71369,8.53837],[45.71835,8.53116],[45.72301,8.52395],[45.72767,8.51674],[45.73233,8.50953],[45.73922,8.50663],[45.7461,8.50373],[45.75299,8.50084],[45.75987,8.49794],[45.76676,8.49504],[45.77309,8.50085],[45.77943,8.50666],[45.78576,8.51247],[45.7921,8.51827],[45.79843,8.52408],[45.80477,8.52989],[45.8111,8.5357],[45.81866,8.53609],[45.82622,8.53649],[45.83377,8.53688],[45.84133,8.53728],[45.84889,8.53768],[45.85645,8.53807],[45.864,8.53847],[45.87156,8.53886],[45.87462,8.52913],[45.87768,8.51939],[45.88362,8.51585],[45.88957,8.5123],[45.89551,8.50876],[45.90054,8.50157],[45.90558,8.49439],[45.91061,8.4872],[45.91736,8.48458],[45.92411,8.48196],[45.92836,8.47362],[45.93261,8.46527],[45.93292,8.45721],[45.93323,8.44915],[45.93354,8.44109],[45.93713,8.43381],[45.94072,8.42654],[45.94782,8.42683],[45.95492,8.42713],[45.96202,8.42742],[45.96912,8.42771],[45.975,8.42132],[45.98088,8.41494],[45.98676,8.40855],[45.98725,8.39818],[45.98774,8.38781],[45.98822,8.37745],[45.98871,8.36708],[45.9892,8.35671],[45.98969,8.34634],[45.99017,8.33598],[45.99066,8.32561],[45.99115,8.31524],[45.99349,8.30694],[45.99584,8.29864],[45.99818,8.29034],[46.00053,8.28204],[46.00643,8.27967],[46.01234,8.27729],[46.01824,8.27492],[46.02395,8.27773],[46.02966,8.28054],[46.03465,8.27516],[46.03964,8.26979],[46.04463,8.26441],[46.0513,8.2677],[46.05797,8.271],[46.06463,8.27429],[46.0713,8.27759],[46.07797,8.28088],[46.08464,8.28418],[46.08795,8.28194],[46.09403,8.2883],[46.1001,8.29465],[46.10145,8.29346],[46.10377,8.2951],[46.10205,8.29044],[46.105,8.29299]]},"DOII-GAL":{"km":89.8,"min_mapbox":64,"km_polilinea":86.5,"punti":[[46.105,8.29299],[46.10205,8.29044],[46.10128,8.29379],[46.1001,8.29465],[46.09418,8.28819],[46.08826,8.28173],[46.08091,8.28021],[46.07356,8.27869],[46.06621,8.27718],[46.05886,8.27566],[46.05412,8.27187],[46.04937,8.26809],[46.04463,8.2643],[46.03963,8.26968],[46.03464,8.27505],[46.02964,8.28043],[46.02394,8.27762],[46.01824,8.2748],[46.01231,8.27719],[46.00639,8.27959],[46.00046,8.28198],[45.99811,8.2903],[45.99576,8.29861],[45.99341,8.30692],[45.99106,8.31524],[45.99057,8.3256],[45.99009,8.33596],[45.9896,8.34633],[45.98912,8.35669],[45.98863,8.36705],[45.98815,8.37741],[45.98766,8.38778],[45.98718,8.39814],[45.98669,8.4085],[45.98083,8.41486],[45.97496,8.42123],[45.9691,8.42759],[45.96199,8.42731],[45.95488,8.42704],[45.94776,8.42676],[45.94065,8.42648],[45.93704,8.43378],[45.93344,8.44107],[45.93307,8.44933],[45.93271,8.45758],[45.93234,8.46584],[45.92818,8.47385],[45.92403,8.48185],[45.91728,8.48443],[45.91053,8.48701],[45.90552,8.49417],[45.90052,8.50132],[45.89551,8.50848],[45.88952,8.51204],[45.88353,8.5156],[45.87754,8.51916],[45.87425,8.52902],[45.87096,8.53888],[45.86347,8.53843],[45.85598,8.53798],[45.84849,8.53753],[45.84099,8.53708],[45.8335,8.53663],[45.82601,8.53618],[45.81852,8.53573],[45.81103,8.53528],[45.80583,8.53204],[45.80064,8.52879],[45.79544,8.52555],[45.79006,8.51939],[45.78469,8.51323],[45.77931,8.50707],[45.77394,8.50091],[45.76856,8.49475],[45.76219,8.49684],[45.75582,8.49894],[45.74946,8.50103],[45.74309,8.50313],[45.73672,8.50522],[45.73159,8.51239],[45.72646,8.51957],[45.72134,8.52674],[45.71621,8.53391],[45.71216,8.54112],[45.70812,8.54833],[45.70686,8.5584],[45.7056,8.56847],[45.70434,8.57854],[45.70308,8.58861],[45.70182,8.59868],[45.70056,8.60875],[45.6993,8.61882],[45.69804,8.62889],[45.69975,8.63668],[45.70146,8.64446],[45.70616,8.65132],[45.71085,8.65817],[45.71555,8.66503],[45.72025,8.67189],[45.72011,8.68048],[45.71996,8.68908],[45.71982,8.69767],[45.71617,8.70588],[45.71252,8.71408],[45.70887,8.72229],[45.70521,8.73049],[45.70156,8.7387],[45.69791,8.7469],[45.69426,8.75511],[45.69193,8.76345],[45.6896,8.7718],[45.68727,8.78014],[45.68494,8.78848],[45.68017,8.79463],[45.6754,8.80079],[45.66897,8.79936],[45.66792,8.801],[45.66626,8.79253],[45.66279,8.7921],[45.66077,8.79276],[45.66081,8.7918],[45.66014,8.79174],[45.65987,8.79273],[45.65971,8.79302]]}}};
+const T = [["DOII","LUI",90],["LUI","DOII",90],["DOII","NOV",90],["NOV","DOII",90],["DOII","BUS",60],["BUS","DOII",60],["CHI","DOII",90],["DOII","CHI",90],["GAL","DOII",120],["DOII","GAL",120]];
+const TIPI = [["Briefing","brief",5],["Messa in servizio UDT","loco",20],["Prova freno","loco",30],["Accessorie","loco",15],["Manovra","loco",20],
+  ["Treno","treno",60],
+  ["Messa fuori servizio UDT","loco",10],["Camminamento","attesa",5],["Attesa","attesa",15],["Sosta di servizio","attesa",30],["Riserva","attesa",60],
+  ["Pausa","pausa",30],["Spostamento","auto",90],["Vettura","vettura",60],["Guida auto","auto",90],["Carica E","attesa",30],["Scuola","aula",240],["Ufficio","aula",240],["Altro","attesa",15],["Debriefing","brief",5]];
+const GR = {brief:["Briefing/debriefing","--c-al"],loco:["Accessoria sulla locomotiva","--c-acc"],treno:["Condotta del treno","--c-treno"],attesa:["Attesa o sosta","--c-al"],pausa:["Pausa","--c-pa"],auto:["Trasferimento in auto (non condotta)","--c-sp"],vettura:["Vettura: viaggio di servizio su treno passeggeri (non condotta, non pausa)","--c-sp"],aula:["Scuola/ufficio","--c-al"]};
+const gruppo = t => (TIPI.find(x=>x[0]===t)||["","attesa",15])[1];
+// icone stilizzate accanto all'attività (scelta di Cesare): trenino, omino che cammina, divano, automobilina
+const SVGL = (d) => `<svg viewBox="0 0 40 24" width="37" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`; // icona larga (treno con carri)
+const SVG = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONE = {
+  loco: SVG('<path stroke-width="1.6" d="M1.8 15V10.2l1.9-2.7h16.6l1.9 2.9V15z"/><path stroke-width="1.1" d="M20.5 8.4l1.1 1.8h-2.6V8.4zM3.5 8.4l-1 1.8h2.4V8.4zM7.5 11h9"/><path stroke-width="1.1" d="M10 7.5l2-2.3-1.6-1M9.6 4.1h2.2"/><path stroke-width="1.3" d="M3.6 16.4h6.2M14.2 16.4h6.2"/><circle cx="5.2" cy="17.6" r="1.15" fill="currentColor" stroke="none"/><circle cx="8.2" cy="17.6" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.8" cy="17.6" r="1.15" fill="currentColor" stroke="none"/><circle cx="18.8" cy="17.6" r="1.15" fill="currentColor" stroke="none"/><path stroke-width="1" d="M.8 19.6h22.4"/>'),
+  treno: SVGL('<path stroke-width="1.5" d="M22.6 15v-4.6l1.6-2.4h13l1.6 2.6V15z"/><path stroke-width="1" d="M37.5 8.8l.9 1.5h-2.1V8.8zM24.9 8.8l-.8 1.5h2V8.8zM27.5 11.2h6.5"/><path stroke-width="1" d="M29.4 8l1.7-2-1.4-.9M29 5.1h1.9"/><path stroke-width="1.5" d="M1.6 10.2h8.8V15H1.6zM12 10.2h8.8V15H12z"/><path stroke-width="1" d="M10.4 13.6H12M20.8 13.6h1.8"/><circle cx="3.6" cy="16.6" r="1" fill="currentColor" stroke="none"/><circle cx="8.4" cy="16.6" r="1" fill="currentColor" stroke="none"/><circle cx="14" cy="16.6" r="1" fill="currentColor" stroke="none"/><circle cx="18.8" cy="16.6" r="1" fill="currentColor" stroke="none"/><circle cx="24.6" cy="16.8" r="1" fill="currentColor" stroke="none"/><circle cx="27" cy="16.8" r="1" fill="currentColor" stroke="none"/><circle cx="33.6" cy="16.8" r="1" fill="currentColor" stroke="none"/><circle cx="36" cy="16.8" r="1" fill="currentColor" stroke="none"/><path stroke-width="1" d="M.6 18.6h38.8"/>'),
+  vettura: SVGL('<path stroke-width="1.5" d="M3 15V9.6c0-1.1.9-2 2-2h28.5c1 0 1.8.5 2.3 1.3l2 3.2c.2.4.3.8.3 1.2V15z"/><path stroke-width="1.1" d="M6.5 9.8h3.6v2.6H6.5zM12.6 9.8h3.6v2.6h-3.6zM18.7 9.8h3.6v2.6h-3.6zM24.8 9.8h3.6v2.6h-3.6zM31 9.8h2.6l1.6 2.6H31zM3 13.6h34.8"/><path stroke-width="1.3" d="M5.6 16.4h7M25.4 16.4h7"/><circle cx="7.2" cy="17.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="11" cy="17.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="27" cy="17.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="30.8" cy="17.6" r="1.1" fill="currentColor" stroke="none"/><path stroke-width="1" d="M.6 19.6h38.8"/>'),
+  libroAperto: SVG('<path d="M12 6.6C9.6 5 6.2 4.7 3 5.5v13c3.2-.8 6.6-.5 9 1.1 2.4-1.6 5.8-1.9 9-1.1v-13c-3.2-.8-6.6-.5-9 1.1zM12 6.6v13"/><path stroke-width="1.2" d="M5.5 9c1.6-.3 3.2-.2 4.5.4M5.5 12c1.6-.3 3.2-.2 4.5.4M14 9.4c1.3-.6 2.9-.7 4.5-.4M14 12.4c1.3-.6 2.9-.7 4.5-.4"/>'),
+  libroChiuso: SVG('<path d="M6.5 3.5h11.5v15H6.5a2 2 0 0 0 0 4H18"/><path d="M6.5 3.5a2 2 0 0 0-2 2v15"/><path stroke-width="1.2" d="M9 7.5h6M9 10h6"/>'),
+  cammina: SVG('<circle cx="13" cy="4" r="1.8"/><path d="M12.5 7.5l-2 6 3 3 1 4.5M10.5 13.5l-2.5 7M11.5 9l-3.5 2-1 3M12.5 8.5l2.5 3 3 1"/>'),
+  pausa: SVG('<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a1.5 1.5 0 0 1 3 0v2h12v-2a1.5 1.5 0 0 1 3 0v5H3z"/><path d="M5 17v2M19 17v2"/>'),
+  clessidra: SVG('<path d="M6 3h12M6 21h12"/><path d="M7 3c0 4.5 4.2 6.2 4.2 9S7 16.5 7 21M17 3c0 4.5-4.2 6.2-4.2 9S17 16.5 17 21"/><path stroke-width="1.2" d="M9.2 18.6c.9-1.3 1.9-2 2.8-2s1.9.7 2.8 2zM9.8 7.2h4.4" fill="currentColor"/>'),
+  chiave: SVG('<path stroke-width="3.2" d="M14.2 9.8L4.6 19.4"/><path stroke-width="3" d="M19.89 7.11A3.3 3.3 0 1 1 16.89 4.11"/>'),
+  martello: SVG('<path stroke-width="2.8" d="M4.6 19.4l9.6-9.6"/><path d="M13.3 2.9l7.8 7.8-3.2 3.2-7.8-7.8z" fill="currentColor" stroke-width="1.2"/>'),
+  auto: SVG('<g transform="matrix(-1 0 0 1 24 0)"><path d="M2.5 16.2v-2.6c0-.8.4-1.4 1.2-1.6l3.6-.9 3.3-3.4c.4-.4.9-.6 1.5-.6h6.4c.8 0 1.4.4 1.7 1.1l1.2 3.2c.1.3.1.6.1.9v3.9z"/><path stroke-width="1.3" d="M8.9 10.9l2.2-2.2c.2-.2.4-.3.7-.3h5.9c.4 0 .7.2.9.6l.9 1.9zM14.8 8.5v2.4"/><path stroke-width="1.3" d="M18.6 7.6h1.4"/><circle cx="7" cy="16.4" r="1.9" fill="currentColor"/><circle cx="17.2" cy="16.4" r="1.9" fill="currentColor"/></g>')
+};
+const iconaDi = a => { const g = gruppo(a.tipo); return g==="treno" ? ICONE.treno : a.tipo==="Manovra" ? ICONE.loco : a.tipo==="Briefing" ? ICONE.libroAperto : a.tipo==="Debriefing" ? ICONE.libroChiuso : a.tipo==="Camminamento" ? ICONE.cammina : a.tipo==="Prova freno" ? ICONE.martello : (a.tipo==="Attesa" || a.tipo==="Sosta di servizio") ? ICONE.clessidra : a.tipo==="Accessorie" ? ICONE.chiave : g==="pausa" ? ICONE.pausa : g==="vettura" ? ICONE.vettura : g==="auto" ? ICONE.auto : ""; };
+const durDef = t => (TIPI.find(x=>x[0]===t)||[0,0,15])[2];
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,"0");
+const hm = d => d ? pad(d.getHours())+":"+pad(d.getMinutes()) : "--:--";
+const D = s => s ? new Date(String(s).replace(" ","T")) : null;
+const mins = m => { m = Math.round(m); return m>=60 ? Math.floor(m/60)+"h "+pad(m%60)+"'" : m+"'"; };
+const oggi = () => {const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());};
+const uid = () => Math.random().toString(36).slice(2,9);
+const km = (a,b) => {const R=6371,r=Math.PI/180,dl=(b[0]-a[0])*r,dg=(b[1]-a[1])*r;const h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+const lungoPercorso = (p, da, a) => {
+  const pts = P[da+"-"+a]; if (!pts || pts.length < 2) return null;
+  const kx = 111.32*Math.cos(p[0]*Math.PI/180), ky = 110.57, xy = q => [(q[1]-p[1])*kx, (q[0]-p[0])*ky];
+  let best = null, cum = 0;
+  for (let i=0;i<pts.length-1;i++){ const A=xy(pts[i]),B=xy(pts[i+1]),dx=B[0]-A[0],dy=B[1]-A[1],len=Math.hypot(dx,dy);
+    const t = len ? Math.max(0,Math.min(1,-(A[0]*dx+A[1]*dy)/(len*len))) : 0, d = Math.hypot(A[0]+t*dx,A[1]+t*dy);
+    if (!best || d < best.off) best = {off:d, along:cum+t*len}; cum += len; }
+  return cum ? {fr:Math.min(1,best.along/cum), off:best.off, rest:cum-best.along} : null;
+};
+const tratta = (a) => { const i = T.findIndex(t=>L[t[0]][2]===a.da && L[t[1]][2]===a.a); return i; };
+
+$("fT").innerHTML = $("aT").innerHTML = TIPI.map(x=>`<option>${x[0]}</option>`).join("");
+$("fR").innerHTML = `<option value="-1">—</option>` + T.map((t,i)=>`<option value="${i}">${L[t[0]][2]} → ${L[t[1]][2]} (${t[2]}')</option>`).join("");
+$("loc").innerHTML = Object.values(L).map(x=>`<option value="${x[2]}"></option>`).join("");
+
+let S = null, PRG = null, db = null, sel = 0, version = 0;
+const KEY = d => "turno.v2." + d, KEYP = d => "turno.prog." + d;
+// (10/12) archivio sul telefono, stessa interfaccia del database dell'artifact: fuori da claude.ai (PWA) è l'unico archivio
+const LOCALE = { locale:true, collection: c => ({ doc: d => { const k = (c==="servizi" ? KEY : KEYP)(d); return {
+  get: () => { let v = null; try { v = JSON.parse(localStorage.getItem(k)||"null"); } catch(e) {} return Promise.resolve({exists: v!=null, data: () => v}); },
+  set: v => { localStorage.setItem(k, JSON.stringify(v)); return Promise.resolve(); } }; } }) };
+const IN_CLAUDE = !!(window.claude && claude.use);
+// una attività: {u, tipo, treno, loco, da, a, p_ini, p_fine, dur, inizio, fine, fermo, fermoDa, eventi, note, stato: prog|corso|fatta}
+const daProg = (q) => ({u:uid(), tipo:q.tipo, treno:q.treno||"", loco:"", da:q.da||"", a:q.a||"", p_ini:q.inizio||null, p_fine:q.fine||null, dur:q.durata||durDef(q.tipo), inizio:null, fine:null, fermo:0, fermoDa:null, eventi:[], note:q.nome && q.nome!==q.tipo ? q.nome : "", stato:"prog"});
+const vuoto = d => ({id:d, data:d, seq:[], chiuso:false});
+
+const fineProg = a => D(a.p_fine) || (D(a.p_ini) && a.dur ? new Date(D(a.p_ini).getTime() + a.dur*60000) : null);
+function stima(c, now){
+  if (!c || !c.inizio) return null;
+  if (c.fine) return {pct:100, rem:0, el:(D(c.fine)-D(c.inizio))/60000, eta:D(c.fine)};
+  const dur = +c.dur || 0, ferm = (c.fermo||0) + (c.fermoDa ? (now - D(c.fermoDa))/60000 : 0);
+  const el = (now - D(c.inizio))/60000;
+  let rem = dur ? Math.max(0, dur - (el - ferm)) : null;
+  const last = (c.eventi||[]).filter(e=>e.tipo==="pos").slice(-1)[0];
+  if (last) rem = Math.max(0, last.rem - ((now - D(last.ora))/60000 - (ferm - (last.fermo||0))));
+  const pct = dur ? Math.min(99, Math.max(0, Math.round(100*(1 - rem/dur)))) : 0;
+  return {pct, rem, el, eta: rem!=null ? new Date(now.getTime()+rem*60000) : null};
+}
+const inCorso = () => S.seq.findIndex(a=>a.stato==="corso");
+// regola: una sola attività in corso. Se i dati ne hanno di più, resta in corso l'ultima avviata; le altre finiscono quando inizia la successiva
+// orari di aggancio per una nuova attività: inizio = fine della precedente, oppure fine = inizio della successiva
+const iniDi = a => D(a.inizio) || D(a.p_ini);
+function fineDi(a){
+  if (a.stato==="fatta" && a.fine) return D(a.fine);
+  if (a.stato==="corso") { const s = stima(a, new Date()); if (s && s.eta) return s.eta; }
+  const i = iniDi(a); return i && a.dur ? new Date(i.getTime() + a.dur*60000) : D(a.p_fine);
+}
+function nuova(tipo, vicina, dove){ // dove: "dopo" (si aggancia alla fine di vicina) o "prima" (finisce all'inizio di vicina)
+  const dur = durDef(tipo), luogo = vicina ? (dove==="dopo" ? (vicina.a||vicina.da||"") : (vicina.da||vicina.a||"")) : "";
+  let ini = null;
+  if (vicina && dove==="dopo") { const f = fineDi(vicina); ini = f ? new Date(f.getTime() + 60000) : null; } // il minuto dopo la fine
+  if (vicina && dove==="prima") { const t = iniDi(vicina); ini = t && dur ? new Date(t.getTime() - (dur+1)*60000) : null; } // finisce il minuto prima
+  return {u:uid(), tipo, treno:"", loco:"", da:luogo, a:luogo, p_ini: ini ? ini.toISOString() : null, p_fine: ini && dur ? new Date(ini.getTime()+dur*60000).toISOString() : null, dur, inizio:null, fine:null, fermo:0, fermoDa:null, eventi:[], note:"aggiunta", stato:"prog"};
+}
+// dopo uno spostamento: nel tratto toccato [lo,hi] le attività programmate si rimettono in fila
+// (la prima parte dall'orario del primo posto del tratto, ognuna inizia il minuto dopo la fine della precedente); fuori dal tratto nulla cambia
+function ricalcola(lo, hi, t0){
+  for (let k = lo; k <= hi && k < S.seq.length; k++) {
+    const a = S.seq[k]; if (a.stato !== "prog") continue;
+    let ini = null;
+    if (k === lo) ini = t0 || iniDi(a);
+    else { const f = fineDi(S.seq[k-1]); ini = f ? new Date(f.getTime() + 60000) : null; }
+    if (!ini) continue;
+    a.p_ini = ini.toISOString(); if (a.dur) a.p_fine = new Date(ini.getTime() + a.dur*60000).toISOString();
+  }
+}
+function sposta(da, a){ // sposta l'attività dalla posizione da alla posizione a e ricalcola gli orari del tratto
+  if (da === a) return false;
+  const lo = Math.min(da, a), hi = Math.max(da, a), t0 = iniDi(S.seq[lo]);
+  const [x] = S.seq.splice(da, 1); S.seq.splice(a, 0, x);
+  ricalcola(lo, hi, t0); return true;
+}
+const vecchiTipi = () => { let n = false; (S.seq||[]).forEach(a=>{ if (/^Condotta (MEC\d|CH)$/.test(a.tipo)) { a.tipo = "Treno"; n = true; } else if (a.tipo==="Condotta auto" || a.tipo==="Guida veicolo aziendale") { a.tipo = "Guida auto"; n = true; } }); return n; };
+function unaSola(){
+  vecchiTipi();
+  const c = S.seq.filter(a=>a.stato==="corso"); if (c.length < 2) return false;
+  c.sort((x,y)=>D(x.inizio)-D(y.inizio));
+  c.slice(0,-1).forEach(a=>{ const nx = c[c.indexOf(a)+1]; if (a.fermoDa) { a.fermo += Math.max(0,(D(nx.inizio)-D(a.fermoDa))/60000); a.fermoDa = null; } a.fine = nx.inizio; a.stato = "fatta"; });
+  return true;
+}
+const prossima = () => { const c = inCorso(); return c>=0 ? c : S.seq.findIndex(a=>a.stato==="prog"); };
+function finePrevista(now){
+  let t = null;
+  S.seq.forEach(a=>{
+    if (a.stato==="fatta") t = D(a.fine);
+    else if (a.stato==="corso") { const s = stima(a, now); t = s && s.eta ? s.eta : now; }
+    else { const p = D(a.p_ini); let s = t || p || now; if (p && p > s) s = p; t = new Date(s.getTime() + (+a.dur||0)*60000); }
+  });
+  return t;
+}
+
+// modulo di equipaggio (CCNL 2.7.D): MEC3 predefinito, MEC2 scelto da Cesare in "Modifica turno". Cambia D.1, D.6 e quindi la fine servizio massima
+const LIMM = {MEC2:{diurno:[600,11], notturno:[480,9]}, MEC3:{diurno:[510,10], notturno:[420,8]}, MEC4:{diurno:[510,10], notturno:[420,8]}};
+const mecDi = () => S.mec || (PRG && PRG.mec) || "MEC3";
+function limiti(){ // dal programmato: fine max con avviso = primo tra inizio + ora D.6 e fine + 3 h; senza avviso (2.8.3) = inizio + min(D.1 + 2 h, D.6)
+  let ini, fin, notte;
+  if (PRG && PRG.inizio && PRG.fine) { ini = D(PRG.inizio); fin = D(PRG.fine); notte = PRG.fascia==="notturno"; }
+  else { // senza programmato caricato da Claude: inizio e fine del turno come è ora (programmato inserito o corretto a mano, Cesare 10/12)
+    const base = S.seq.filter(a=>a.p_ini);
+    if (!base.length) return null;
+    ini = new Date(Math.min(...base.map(a=>D(a.p_ini).getTime()))); fin = new Date(Math.max(...base.map(a=>(fineProg(a)||D(a.p_ini)).getTime())));
+    notte = ini.getHours() < 5 || fin.toDateString() !== ini.toDateString() || fin.getHours() < 5; // tocca la fascia 0-5
+  }
+  const L = (LIMM[mecDi()]||LIMM.MEC3)[notte ? "notturno" : "diurno"];
+  return {d1: L[0], d6: L[1], fine_max: new Date(Math.min(ini.getTime() + L[1]*3600000, fin.getTime() + 3*3600000)),
+          senza_avviso: new Date(ini.getTime() + Math.min(L[0] + 120, L[1]*60)*60000), avviso: new Date(fin.getTime() - 2*3600000)};
+}
+// DEADLINE dei treni (Cesare 10/12: solo deadline, l'M40 resta alla skill rimodula-turno). Stesse regole della skill:
+// stazioni di confine (Domo II, Chiasso, Luino) con accessorie brevi = treno IN ARRIVO: deadline sull'arrivo (inizio delle accessorie);
+// altrove, o con accessorie di 30' o più = treno CON ORIGINE: deadline sulla partenza. Accessorie tra 16' e 29' = dubbio, da scegliere.
+// Deadline = Fine max − tempo dalla presa in carico (orario programmato) alla fine dell'ultima attività, vuoti compresi (Cesare 10/12).
+const CONFINE = /domo|chiasso|luino/i;
+function deadline(){
+  const LM = limiti(); if (!LM) return [];
+  const out = [], V = voci(); // (Cesare 10/12) contano anche i vuoti: dal momento della presa in carico alla fine dell'ultima attività
+  const fineUlt = Math.max(...V.map((v,k)=>{ const f = fineProg(v.a) || v.fin; return f ? f.getTime() : 0; }));
+  S.seq.forEach((a,k)=>{
+    if (gruppo(a.tipo)!=="treno") return;
+    let k0 = k; while (k0>0 && gruppo(S.seq[k0-1].tipo)==="loco") k0--;
+    const acc = S.seq.slice(k0,k).reduce((s,x)=>s+(+x.dur||0),0), confine = CONFINE.test(a.da||"");
+    const auto = !confine || acc >= 30 ? "origine" : "arrivo", dubbio = confine && acc > 15 && acc < 30 && !a.presa;
+    const tipo = a.presa || auto, kk = tipo==="arrivo" ? k0 : k;
+    const pk = D(S.seq[kk].p_ini) || V[kk].ini; if (!pk || !fineUlt) return;
+    const resto = (fineUlt - pk.getTime())/M;
+    const entro = new Date(LM.fine_max.getTime() - resto*M), x = S.seq[kk];
+    const prog = D(x.p_ini), eff = x.inizio ? D(x.inizio) : null;
+    out.push({k, treno:a.treno||"", tipo, dubbio, stazione:a.da||"", entro, prog, eff, fatto: !!eff});
+  });
+  return out;
+}
+const etDl = d => (d.tipo==="arrivo" ? "arrivo a " : "partenza da ") + (d.stazione||"?") + " entro " + hm(d.entro);
+function cambiaMec(m){
+  S.mec = m;
+  // (10/12) i tipi "Condotta MEC2/MEC3/CH" non esistono più: il modulo vale per tutto il turno, il tipo è solo "Treno"
+  salva(); renderTutto();
+}
+function renderTesta(){
+  const now = new Date();
+  const segs = S.seq.map(a=>({g:gruppo(a.tipo), m: a.stato==="fatta" ? Math.max(1,(D(a.fine)-D(a.inizio))/60000) : Math.max(1,+a.dur||5), k: a.stato==="fatta"?"f":a.stato==="corso"?"c":""}));
+  const tot = segs.reduce((x,y)=>x+y.m,0)||1;
+  const vistaA = location.hash === "#attivita"; // nella dashboard lo schemino evidenzia l'attività che si sta guardando
+  $("strip").classList.toggle("evid", vistaA && S.seq.length>0);
+  $("strip").innerHTML = segs.map((s,k)=>`<i class="${s.k}${vistaA && k===sel ? " sel" : ""}" style="width:${(100*s.m/tot).toFixed(2)}%;background:var(${GR[s.g][1]})"></i>`).join("");
+  const sg = $("strip").children[sel], mk = $("stripMk");
+  if (vistaA && sg) { mk.hidden = false; mk.style.left = (sg.offsetLeft + sg.offsetWidth/2) + "px"; } else mk.hidden = true;
+  const lim = $("lim"); lim.textContent = "";
+  const add = (t, v, cls) => { const s=document.createElement("span"); s.textContent=t+" "; const b=document.createElement("b"); b.textContent=v; if(cls) b.className=cls; s.append(b); lim.append(s); };
+  if (modifica && location.hash !== "#attivita") { // in modifica la scelta compare proprio qui, al posto del valore
+    const sp = document.createElement("span"); sp.textContent = "Equipaggio ";
+    const se = document.createElement("select"); se.className = "mecsel"; se.setAttribute("aria-label","Modulo di equipaggio");
+    se.innerHTML = "<option>MEC3</option><option>MEC2</option>"; se.value = mecDi(); se.addEventListener("change", ()=>cambiaMec(se.value));
+    sp.append(se); lim.append(sp);
+  } else add("Equipaggio", mecDi());
+  const LM = limiti();
+  if (PRG) add("Turno", (PRG.inizio||"").slice(11,16)+"-"+(PRG.fine||"").slice(11,16));
+  if (LM) { add("Fine max", hm(LM.fine_max)); }
+  const fp = S.seq.length ? finePrevista(now) : null;
+  if (fp) { const fm = LM ? LM.fine_max : null; add(S.chiuso ? "Fine servizio" : "Fine prevista", hm(fp), fm ? (fp>fm?"bad":"good") : ""); }
+  if (!PRG) add("Programmato", "non caricato");
+}
+
+// pressione prolungata (450 ms) su un'attività: si stacca e si trascina; al rilascio il nuovo ordine viene salvato
+let drag = null, trascinato = false;
+let premuto = false;
+function inizioPressione(e, li, subito){
+  if (e.button && e.button !== 0) return;
+  if (subito) e.preventDefault();
+  const x0 = e.clientX, y0 = e.clientY; premuto = true;
+  const stacca = ()=>{ drag = {li, id:e.pointerId}; $("seq").classList.add("trascina"); li.classList.remove("press"); li.classList.add("drag"); try { navigator.vibrate && navigator.vibrate(30); } catch(_) {} };
+  const timer = subito ? (stacca(), 0) : setTimeout(stacca, 450);
+  li.classList.add("press");
+  const muovi = ev => {
+    if (!drag) { if (Math.hypot(ev.clientX-x0, ev.clientY-y0) > 8) fine(false); return; }
+    ev.preventDefault();
+    const ol = $("seq"), altri = [...ol.children].filter(c=>c!==li && c.dataset.u);
+    const dopo = altri.find(c=>{ const r = c.getBoundingClientRect(); return ev.clientY < r.top + r.height/2; });
+    if (dopo) { if (li.nextSibling !== dopo) ol.insertBefore(li, dopo); } else if (ol.lastChild !== li) ol.append(li);
+    if (ev.clientY < 70) window.scrollBy(0,-12); else if (ev.clientY > innerHeight-50) window.scrollBy(0,12);
+  };
+  const fine = (salvaOrdine) => {
+    clearTimeout(timer); li.classList.remove("press");
+    removeEventListener("pointermove", muovi); removeEventListener("pointerup", su); removeEventListener("pointercancel", annulla);
+    if (drag && salvaOrdine) {
+      const ordine = [...$("seq").children].map(c=>c.dataset.u).filter(Boolean);
+      const u = li.dataset.u, da = S.seq.findIndex(x=>x.u===u), a = ordine.indexOf(u);
+      trascinato = true; setTimeout(()=>{ trascinato = false; }, 400);
+      if (da >= 0 && a >= 0 && sposta(da, a)) { salvaB(); msg(""); }
+    }
+    drag = null; premuto = false; $("seq").classList.remove("trascina"); renderTutto();
+  };
+  const su = () => fine(true), annulla = () => fine(false);
+  addEventListener("pointermove", muovi, {passive:false}); addEventListener("pointerup", su); addEventListener("pointercancel", annulla);
+}
+// mentre si trascina, il dito non fa scorrere la pagina
+addEventListener("touchmove", e=>{ if (drag) e.preventDefault(); }, {passive:false});
+
+// "+" tra un'attività e l'altra (sopra la prima e sotto l'ultima): apre la scelta del tipo e inserisce in quel punto
+function varco(k){
+  const g = document.createElement("li"); g.className = "gap";
+  const b = document.createElement("button"); b.className = "piu"; b.textContent = "+";
+  b.setAttribute("aria-label", k===0 ? "Aggiungi un'attività prima della prima" : k===S.seq.length ? "Aggiungi un'attività in fondo" : "Aggiungi un'attività tra la "+k+" e la "+(k+1));
+  b.addEventListener("click", ()=>{
+    const f = document.createElement("div"); f.className = "add"; const s = document.createElement("select"); s.innerHTML = $("aT").innerHTML; s.setAttribute("aria-label","Tipo di attività");
+    const ok = document.createElement("button"); ok.className = "go sm"; ok.textContent = "Aggiungi";
+    const no = document.createElement("button"); no.className = "sm"; no.textContent = "Annulla"; no.addEventListener("click", ()=>renderTutto());
+    ok.addEventListener("click", ()=>{ S.seq.splice(k, 0, k===0 ? nuova(s.value, S.seq[0], "prima") : nuova(s.value, S.seq[k-1], "dopo")); salvaB(); renderTutto(); });
+    f.append(s, ok, no); g.replaceChildren(f); s.focus();
+  });
+  g.append(b); return g;
+}
+let vistaCal = true, selCal = null, calDrag = false;
+const LOCO = '';
+const PPM = 1.4; // pixel per minuto nel calendario
+const M = 60000, r5 = d => new Date(Math.round(d.getTime()/(5*M))*5*M);
+function voci(){ // orari di ogni attività per il calendario: quelle senza orario si mettono in fila dopo la precedente
+  let prec = null;
+  return S.seq.map((a,i)=>{ let ini = iniDi(a); if (!ini && prec) ini = new Date(prec.getTime() + M); const dur = +a.dur || 5;
+    let fin = ini ? (a.stato==="fatta" || a.stato==="corso" ? fineDi(a) : new Date(ini.getTime() + dur*M)) : null; if (ini && (!fin || fin <= ini)) fin = new Date(ini.getTime() + dur*M);
+    if (fin) prec = fin; return {a, i, ini, fin, fisso: a.stato!=="prog"}; });
+}
+function renderCal(){
+  const cal = $("cal"); cal.textContent = ""; const V = voci().filter(v=>v.ini);
+  if (!V.length) { cal.textContent = "Nessun orario: apri un'attività e scrivi l'inizio programmato."; cal.style.height = "auto"; return; }
+  const lm = limiti(), fineUlt = Math.max(...V.map(v=>v.fin.getTime()));
+  const t0 = new Date(Math.min(...V.map(v=>v.ini.getTime())) - 30*M); t0.setMinutes(0,0,0);
+  const t1 = new Date(Math.max(fineUlt + 3*3600000, lm ? lm.fine_max.getTime() + 30*M : 0)); t1.setMinutes(60,0,0); // oltre la fine: margine per lo straordinario
+  const y = d => (d - t0)/M*PPM; cal.style.height = y(t1) + "px"; cal.dataset.t0 = t0.getTime(); cal.dataset.t1 = t1.getTime();
+  for (let h = new Date(t0); h < t1; h = new Date(h.getTime() + 3600000)) { const r = document.createElement("div"); r.className = "hr"; r.style.top = y(h) + "px"; r.textContent = hm(h); cal.append(r); }
+  const linea = (d, cl, tx) => { if (!d || d < t0 || d > t1) return; const l = document.createElement("div"); l.className = "lin " + cl; l.style.top = y(d) + "px"; l.textContent = tx; cal.append(l); };
+  // linee dei limiti: si ridisegnano anche durante il trascinamento (deadline in tempo reale, Cesare 10/12)
+  const disegnaLimiti = () => { cal.querySelectorAll(".lin.fm,.lin.dl").forEach(x=>x.remove()); const L2 = limiti();
+    if (L2) linea(L2.fine_max, "fm", "Fine max " + hm(L2.fine_max));
+    deadline().forEach(d=>linea(d.entro, "dl", "Deadline " + (d.treno||"treno") + " " + hm(d.entro))); };
+  disegnaLimiti();
+  const provvisorio = (mod) => { const salv = S.seq.map(x=>[x, x.p_ini, x.p_fine, x.dur]); mod(); disegnaLimiti(); salv.forEach(([x,pi,pf,du])=>{ x.p_ini = pi; x.p_fine = pf; x.dur = du; }); }; linea(new Date(), "ora", "ora " + hm(new Date()));
+  const ultFisso = Math.max(0, ...V.filter(v=>v.fisso).map(v=>v.fin.getTime()));
+  let finPrec = 0; const EL = {}; // per spostare insieme le attività agganciate
+  const ordV = V.slice().sort((p,q)=>p.ini-q.ini);
+  // verso il basso: le successive attaccate (al massimo 2' di distacco) scendono insieme; quelle staccate vengono spinte solo se verrebbero coperte
+  const spingi = (v, nuovaFine) => { const out = []; let k = ordV.indexOf(v), fOld = v.fin.getTime(), fNew = nuovaFine;
+    for (let j = k+1; j < ordV.length; j++) { const o = ordV[j]; if (o.fisso) break; const ini = o.ini.getTime(), dur = o.fin.getTime() - ini;
+      const attaccata = ini - fOld <= 2*M && ini >= fOld - M; let ni = attaccata ? ini + (fNew - fOld) : Math.max(ini, fNew + M);
+      if (ni <= ini) break; out.push([o, new Date(ni)]); fOld = ini + dur; fNew = ni + dur; } return out; };
+  V.forEach(v=>{
+    const sov = v.ini.getTime() < finPrec; finPrec = Math.max(finPrec, v.fin.getTime()); // sovrapposta alla precedente: rientrata e segnata in rosso
+    const a = v.a, b = document.createElement("div"); b.className = "blk" + (v.fisso ? " fis" : "") + (selCal===a.u ? " sel" : "") + (sov ? " sov" : ""); b.style.setProperty("--c", `var(${GR[gruppo(a.tipo)][1]})`);
+    const dur = (v.fin - v.ini)/M, pos = (ini, d) => { b.style.top = y(ini) + "px"; b.style.height = Math.max(d*PPM, 40) + "px"; sm.textContent = hm(ini) + "–" + hm(new Date(ini.getTime() + d*M)) + " · " + Math.round(d) + "'"; };
+    const ic = document.createElement("span"); ic.className = "ico"; ic.innerHTML = iconaDi(a); const bt = document.createElement("span"); bt.className = "bt"; const nb = document.createElement("b"); nb.textContent = nomeDi(a); const sm = document.createElement("small"); bt.append(nb, sm);
+    const rs = document.createElement("span"); rs.className = "rs"; rs.setAttribute("aria-hidden","true"); b.append(ic, bt, rs); pos(v.ini, dur); cal.append(b); EL[a.u] = {pos, dur};
+    b.setAttribute("aria-label", nomeDi(a) + " " + sm.textContent);
+    if (v.fisso) { b.addEventListener("click", ev=>menuBlk(b, a, v.i, ev.clientX, ev.clientY)); return; }
+    let cat = []; const altri = V.filter(o=>o!==v && !(o.ini > v.ini && !o.fisso));
+    const trascina = (e, modo) => {
+      e.preventDefault(); e.stopPropagation(); calDrag = true; try { b.setPointerCapture(e.pointerId); } catch(_) {}
+      const y0 = e.clientY; let mosso = false, nIni = v.ini, nDur = dur;
+      const muovi = ev => { const dm = (ev.clientY - y0)/PPM; if (Math.abs(ev.clientY - y0) > 5) { mosso = true; b.classList.add("drag"); } if (!mosso) return;
+        if (modo === "sposta") { nIni = r5(new Date(v.ini.getTime() + dm*M));
+          for (const o of altri) { const dopo = o.fin.getTime() + M, prima = o.ini.getTime() - M - nDur*M; // aggancio alla vicina (come nei calendari)
+            if (Math.abs(nIni - dopo) <= 4*M) { nIni = new Date(dopo); break; } if (Math.abs(nIni - prima) <= 4*M) { nIni = new Date(prima); break; } }
+          const min = Math.max(+cal.dataset.t0, ultFisso ? ultFisso + M : 0), max = +cal.dataset.t1 - nDur*M; nIni = new Date(Math.min(max, Math.max(min, nIni.getTime()))); }
+        else { nDur = Math.max(5, Math.round((dur + dm)/5)*5); const fine = v.ini.getTime() + nDur*M;
+          for (const o of altri) { const lim = o.ini.getTime() - M; if (o.ini > v.ini && Math.abs(fine - lim) <= 4*M) { nDur = Math.max(1, (lim - v.ini.getTime())/M); break; } } }
+        pos(nIni, nDur);
+        cat.forEach(([o])=>EL[o.a.u].pos(o.ini, EL[o.a.u].dur));
+        cat = spingi(v, nIni.getTime() + nDur*M); cat.forEach(([o, ni])=>EL[o.a.u].pos(ni, EL[o.a.u].dur));
+        provvisorio(()=>{ a.p_ini = nIni.toISOString(); a.dur = Math.round(nDur); a.p_fine = new Date(nIni.getTime() + a.dur*M).toISOString();
+          cat.forEach(([o, ni])=>{ o.a.p_ini = ni.toISOString(); o.a.p_fine = new Date(ni.getTime() + (+o.a.dur||5)*M).toISOString(); }); }); };
+      const fine = () => { b.removeEventListener("pointermove", muovi); b.removeEventListener("pointerup", fine); b.removeEventListener("pointercancel", fine); calDrag = false;
+        if (!mosso) { menuBlk(b, a, v.i, e.clientX, y0); return; } // un tocco apre il menu dell'attività (Apri, Elimina) proprio sotto il dito
+        cat.forEach(([o, ni])=>{ o.a.p_ini = ni.toISOString(); o.a.p_fine = new Date(ni.getTime() + (+o.a.dur||5)*M).toISOString(); });
+        a.p_ini = nIni.toISOString(); a.dur = Math.round(nDur); a.p_fine = new Date(nIni.getTime() + a.dur*M).toISOString(); riordina(); salvaB(); renderTutto(); };
+      b.addEventListener("pointermove", muovi); b.addEventListener("pointerup", fine); b.addEventListener("pointercancel", fine);
+    };
+    b.addEventListener("pointerdown", e=>trascina(e, "sposta")); rs.addEventListener("pointerdown", e=>trascina(e, "durata"));
+  });
+  $("slitta").hidden = true;
+  // pressione prolungata in uno spazio vuoto: finestra per inserire una nuova attività a quell'ora (Cesare 10/12)
+  cal.oncontextmenu = e => e.preventDefault();
+  cal.onpointerdown = e => {
+    if (e.target.closest(".blk") || e.target.closest(".ins") || e.target.closest(".bm")) return;
+    const x0 = e.clientX, y0 = e.clientY, r = cal.getBoundingClientRect();
+    const tm = setTimeout(()=>{ pulisci(); apriIns(r5(new Date(t0.getTime() + (y0 - r.top)/PPM*M)), y0 - r.top); }, 550);
+    const mv = ev => { if (Math.hypot(ev.clientX-x0, ev.clientY-y0) > 10) pulisci(); };
+    const pulisci = () => { clearTimeout(tm); cal.removeEventListener("pointermove", mv); cal.removeEventListener("pointerup", pulisci); cal.removeEventListener("pointercancel", pulisci); };
+    cal.addEventListener("pointermove", mv); cal.addEventListener("pointerup", pulisci); cal.addEventListener("pointercancel", pulisci);
+  };
+  function menuBlk(b, a, i, cx, cy){
+    document.querySelectorAll(".bm,.bmVelo").forEach(x=>x.remove()); const m = document.createElement("div"); m.className = "bm";
+    // velo trasparente su tutta la pagina: con il menu aperto niente si muove; un tocco ovunque fuori dal menu lo chiude senza cambiare nulla
+    const velo = document.createElement("div"); velo.className = "bmVelo"; const chiudi = ev => { ev.preventDefault(); ev.stopPropagation(); m.remove(); velo.remove(); };
+    velo.addEventListener("pointerdown", chiudi); velo.addEventListener("click", ev=>{ ev.preventDefault(); ev.stopPropagation(); }); velo.addEventListener("touchmove", ev=>ev.preventDefault(), {passive:false}); document.body.append(velo);
+    const ap = document.createElement("button"); ap.className = "sm go"; ap.textContent = "Apri"; ap.addEventListener("click", ev=>{ ev.stopPropagation(); sel = i; location.hash = "attivita"; });
+    const del = document.createElement("button"); del.className = "sm x"; del.textContent = "✕ Elimina"; del.disabled = a.stato==="corso";
+    // il menu è la conferma: Elimina compare sotto il pollice, quindi due tocchi nello stesso punto eliminano l'attività (Cesare 10/12)
+    del.addEventListener("click", ev=>{ ev.stopPropagation(); S.seq.splice(i,1); salvaB(); renderTutto(); });
+    const r = cal.getBoundingClientRect(), x = cx != null ? cx - r.left : r.width/2, sx = x < r.width/2; // Elimina centrato sotto il dito, Apri dalla parte libera
+    if (sx) m.append(del, ap); else m.append(ap, del);
+    const W = 6+84+6+124+6, offE = sx ? 6+62 : 6+84+6+62; m.style.left = Math.max(0, Math.min(r.width - W, x - offE)) + "px"; m.style.right = "auto"; m.style.width = W + "px";
+    const top = cy != null ? cy - r.top - 24 : parseFloat(b.style.top);
+    m.style.top = Math.max(0, Math.min(top, parseFloat(cal.style.height) - 52)) + "px"; m.addEventListener("pointerdown", ev=>ev.stopPropagation()); cal.append(m);
+  }
+  function apriIns(ora, top){
+    cal.querySelectorAll(".ins,.insMk").forEach(x=>x.remove());
+    const mk = document.createElement("div"); mk.className = "lin insMk"; mk.style.top = top + "px"; mk.textContent = hm(ora); cal.append(mk);
+    const f = document.createElement("div"); f.className = "ins"; f.style.top = Math.min(Math.max(0, top - 10), parseFloat(cal.style.height) - 150) + "px";
+    const tt = document.createElement("div"); tt.className = "insT"; tt.textContent = "Nuova attività alle " + hm(ora);
+    const s = document.createElement("select"); s.innerHTML = $("aT").innerHTML; s.setAttribute("aria-label","Tipo di attività");
+    const ok = document.createElement("button"); ok.className = "go sm"; ok.textContent = "Aggiungi";
+    const no = document.createElement("button"); no.className = "sm"; no.textContent = "Annulla"; no.addEventListener("click", ()=>{ f.remove(); mk.remove(); });
+    ok.addEventListener("click", ()=>{
+      const V = voci(), x = nuova(s.value, null, "dopo"); let ini = ora;
+      const prec = V.filter(v=>v.fin && v.fin <= new Date(ora.getTime() + 5*M) && v.ini < ora).sort((p,q)=>q.fin-p.fin)[0];
+      if (prec && Math.abs(ora - prec.fin) <= 5*M) ini = new Date(prec.fin.getTime() + M); // vicino alla fine della precedente: si aggancia
+      const luogo = prec ? (prec.a.a || prec.a.da || "") : ""; Object.assign(x, {da: luogo, a: luogo, p_ini: ini.toISOString(), p_fine: new Date(ini.getTime() + x.dur*M).toISOString()});
+      S.seq.push(x); riordina(); salvaB(); renderTutto(); });
+    const b = document.createElement("div"); b.className = "insB"; b.append(ok, no);
+    f.append(tt, s, b); cal.append(f); s.focus();
+  }
+}
+function riordina(){ // le attività programmate si rimettono in ordine di orario (le fatte e quella in corso restano al loro posto)
+  const V = voci(), posti = V.filter(v=>!v.fisso).map(v=>v.i), prog = V.filter(v=>!v.fisso).sort((x,z)=>(x.ini||0)-(z.ini||0)).map(v=>v.a);
+  const nuovo = S.seq.slice(); posti.forEach((p,k)=>{ nuovo[p] = prog[k]; }); S.seq = nuovo;
+}
+// "Slitta le successive": sposta di N minuti l'attività scelta e tutte le programmate dopo di lei
+function slitta(u, n){
+  const V = voci(), k = V.findIndex(v=>v.a.u===u); if (k<0) return;
+  V.slice(k).forEach(v=>{ if (v.fisso || !v.ini) return; const a = v.a, ini = new Date(v.ini.getTime() + n*M); a.p_ini = ini.toISOString(); a.p_fine = new Date(ini.getTime() + (+a.dur||5)*M).toISOString(); });
+  salvaB(); renderTutto();
+}
+function renderSlitta(){
+  const s = $("slitta"), v = voci().find(x=>x.a.u===selCal); s.textContent = "";
+  if (!v || v.fisso) { s.hidden = true; return; } s.hidden = false;
+  const tx = document.createElement("span"); tx.className = "sT"; tx.innerHTML = "Slitta <b></b> e tutte le successive:"; tx.querySelector("b").textContent = nomeDi(v.a) + " (" + hm(v.ini) + ")"; s.append(tx);
+  [-15,-5,-1,1,5,15].forEach(n=>{ const b = document.createElement("button"); b.className = "sm"; b.textContent = (n>0?"+":"−") + Math.abs(n) + "'"; b.addEventListener("click", ()=>slitta(selCal, n)); s.append(b); });
+  const x = document.createElement("button"); x.className = "sm"; x.textContent = "Chiudi"; x.style.flex = "0 0 auto"; x.addEventListener("click", ()=>{ selCal = null; renderTutto(); }); s.append(x);
+}
+let modifica = false; // i comandi di modifica (+, ✕, Sposta, durata) compaiono solo con "Modifica turno"
+function renderTurno(){
+  const ol = $("seq"); ol.textContent = "";
+  if (!S.seq.length) { const li=document.createElement("li"); li.className="empty"; li.style.setProperty("--c","var(--line)"); li.textContent = "Nessuna attività per questo giorno. Aggiungine una qui sotto o chiedi a Claude di caricare il turno programmato."; ol.append(li); }
+  S.seq.forEach((a,i)=>{
+    const li = document.createElement("li"); li.style.setProperty("--c", `var(${GR[gruppo(a.tipo)][1]})`); if (a.stato==="fatta") li.className="done";
+    const it = document.createElement("div"); it.className="it"; it.tabIndex=0; it.setAttribute("aria-label", "Attività "+(i+1)+": tieni premuto per spostarla, Alt + frecce da tastiera");
+    const tm = document.createElement("time");
+    const ini = a.inizio ? D(a.inizio) : D(a.p_ini), fin = a.fine ? D(a.fine) : (ini && a.dur ? new Date(ini.getTime()+a.dur*60000) : null);
+    // colonna orari (scelta di Cesare): in alto inizio effettivo, in mezzo inizio e fine programmati, in basso fine effettiva (stima se in corso)
+    tm.className = "col"; const eS = a.stato==="corso" ? stima(a, new Date()).eta : null, fE = a.fine ? D(a.fine) : eS;
+    const riga = (cl, d, tit) => { const r = document.createElement("span"); r.className = cl + (d ? "" : " vuoto"); r.textContent = d ? hm(d) : "--:--"; r.title = tit; tm.append(r); };
+    riga("ef", a.inizio ? D(a.inizio) : null, "Inizio effettivo"); riga("pr", D(a.p_ini), "Inizio programmato"); riga("pr", fineProg(a), "Fine programmata"); riga("ef" + (a.stato==="corso" ? " st" : ""), fE, a.stato==="corso" ? "Fine stimata" : "Fine effettiva");
+    const nm = document.createElement("div"); nm.className="nm"; const sp = document.createElement("span"); sp.className="ico"; sp.innerHTML = iconaDi(a); const tt = document.createElement("span"); tt.className="tt"; tt.textContent = (i+1)+". "+a.tipo+(a.treno?" "+a.treno:""); const sm = document.createElement("small"); sm.textContent = [a.da && a.a && a.da!==a.a ? a.da+" → "+a.a : a.da, (gruppo(a.tipo)==="treno"||gruppo(a.tipo)==="vettura") && fin ? "arr. "+hm(fin) : (a.dur?a.dur+"'":""), a.note].filter(Boolean).join(" · "); tt.append(sm); nm.append(sp, tt);
+    const bd = document.createElement("span"); bd.className = "badge" + (a.stato==="corso"?" cor":a.stato==="fatta"?" fat":""); bd.textContent = a.stato==="corso"?"in corso":a.stato==="fatta"?"fatta":"programmata"; bd.title = bd.textContent;
+    it.append(tm, nm, bd);
+    li.dataset.u = a.u;
+    const apri = () => { if (trascinato) { trascinato = false; return; } sel = i; location.hash = "attivita"; };
+    it.addEventListener("keydown", e=>{
+      if (e.altKey && (e.key==="ArrowUp"||e.key==="ArrowDown")) { e.preventDefault(); if (!modifica || a.stato==="corso") return; const j = i + (e.key==="ArrowUp"?-1:1); if (j<0||j>=S.seq.length||S.seq[j].stato==="corso") return; sposta(i, j); salvaB(); renderTutto(); const t = $("seq").querySelectorAll("li[data-u]")[j]; if (t) t.querySelector(".it").focus(); } });
+    it.addEventListener("contextmenu", e=>e.preventDefault());
+    const fisso = a.stato==="corso"; // l'attività in corso resta al suo posto
+    if (!fisso && modifica) it.addEventListener("pointerdown", e=>inizioPressione(e, li));
+    const ops = document.createElement("div"); ops.className="ops";
+    const man = document.createElement("span"); man.className="man"; man.textContent="⠿ Sposta"; man.title="Trascina per spostare"; man.setAttribute("aria-hidden","true");
+    if (fisso) man.className = "man off"; else man.addEventListener("pointerdown", e=>{ e.stopPropagation(); inizioPressione(e, li, true); });
+    let selDur = null;
+    if (a.stato!=="fatta") {
+      selDur = document.createElement("select"); selDur.className = "dur"; selDur.setAttribute("aria-label", "Durata di "+a.tipo);
+      const v = Math.round(+a.dur||0), opz = [...new Set([...Array.from({length:12},(_,k)=>(k+1)*5), ...(v>0?[v]:[])])].sort((x,y)=>x-y);
+      selDur.innerHTML = opz.map(m=>`<option value="${m}"${m===v?" selected":""}>${m}'</option>`).join("");
+      selDur.addEventListener("pointerdown", e=>e.stopPropagation());
+      selDur.addEventListener("change", ()=>{ a.dur = +selDur.value; salvaB(); renderTutto(); });
+    }
+    const bApri = document.createElement("button"); bApri.className="sm go"; bApri.textContent="Apri"; bApri.addEventListener("click", apri);
+    const bDel = document.createElement("button"); bDel.className="x"; bDel.textContent="✕"; bDel.setAttribute("aria-label","Elimina "+a.tipo); bDel.title="Elimina";
+    bDel.disabled = a.stato==="corso";
+    bDel.addEventListener("click", ()=>{ if (bDel.dataset.ok!=="1") { bDel.dataset.ok="1"; bDel.classList.add("ok"); bDel.textContent="Elimina?"; setTimeout(()=>{ if (bDel.isConnected) { bDel.dataset.ok=""; bDel.classList.remove("ok"); bDel.textContent="✕"; } }, 4000); return; } S.seq.splice(i,1); salvaB(); renderTutto(); });
+    if (modifica) { ops.append(man); if (selDur) ops.append(selDur); ops.append(bApri, bDel); li.append(it, ops); ol.append(varco(i), li); }
+    else { const dx = document.createElement("div"); dx.className = "dx"; bd.remove(); dx.append(bd, bApri); it.append(dx); li.append(it); ol.append(li); } // vista compatta: solo Apri
+  });
+  if (S.seq.length && modifica) ol.append(varco(S.seq.length));
+  const cv = modifica && vistaCal && voci().some(v=>v.ini); /* senza nessun orario resta la lista */ ol.hidden = cv; $("cal").hidden = !cv; $("calH").hidden = !cv; $("bCal").hidden = true; /* (10/12) in modifica c'è solo il calendario */ $("bCal").textContent = vistaCal ? "Vista lista" : "Vista calendario";
+  if (cv) renderCal(); else { $("slitta").hidden = true; }
+  $("bAnn").hidden = !modifica; $("bOrig").hidden = !modifica; mostraBozza();
+  ol.classList.toggle("mod", modifica); $("bMod").textContent = modifica ? "Salva" : "Modifica turno"; $("bMod").className = modifica ? "sm go" : "sm"; $("bMod").hidden = !S.seq.length && !modifica; /* (10/12) turno svuotato in modifica: Salva resta */
+  $("addEnd").hidden = S.seq.length>0;
+  $("bFine").disabled = !S.seq.length || inCorso()>=0; $("bFine").textContent = S.chiuso ? "Servizio chiuso (riapri)" : "Fine servizio";
+}
+
+function renderAtt(){
+  if (!S.seq.length) { $("vA").querySelector(".board").hidden = true; return; }
+  $("vA").querySelector(".board").hidden = false;
+  sel = Math.max(0, Math.min(sel, S.seq.length-1));
+  const a = S.seq[sel], g = gruppo(a.tipo), now = new Date(), s = stima(a, now);
+  $("bK").textContent = GR[g][0] + (a.stato==="corso" ? " · in corso dalle "+hm(D(a.inizio)) : a.stato==="fatta" ? " · fatta" : " · programmata" + (a.p_ini ? " alle "+hm(D(a.p_ini)) : ""));
+  $("bW").textContent = a.tipo + (a.treno ? " " + a.treno : ""); $("hIco").innerHTML = iconaDi(a); // icona grande in alto al posto del titolo
+  $("bE").hidden = !(a.da || a.a); $("eA").textContent = a.da||""; $("eB").textContent = a.a||"";
+  $("pos1").textContent = (sel+1) + " di " + S.seq.length;
+  $("bPrev").disabled = sel===0; $("bNext").disabled = sel===S.seq.length-1;
+  const st = $("st"); st.className = "st"; $("track").classList.remove("regola"); $("knob").hidden = true;
+  if (!s) { $("fill").style.width="0"; $("nP").textContent="0%"; $("nR").textContent = a.dur ? mins(a.dur) : "--"; $("nRl").textContent="previsti"; $("nE").textContent = a.p_fine ? hm(D(a.p_fine)) : "--:--"; st.textContent = "Tocca Inizia quando cominci."; }
+  else {
+    $("fill").style.width = s.pct+"%"; $("knob").style.left = s.pct+"%"; $("nP").textContent = a.dur||a.fine ? s.pct+"%" : "--";
+    if (a.fine) { $("nR").textContent = mins(s.el); $("nRl").textContent="durata"; } else if (a.dur) { $("nR").textContent = mins(s.rem); $("nRl").textContent="mancano"; } else { $("nR").textContent = mins(s.el); $("nRl").textContent="trascorsi"; }
+    $("nE").textContent = hm(s.eta);
+    if (a.fermoDa) { st.textContent = "Fermo dalle " + hm(D(a.fermoDa)) + "."; st.classList.add("late"); }
+    else if (g==="pausa" && !a.fine) { const e = s.el; st.textContent = e < 15 ? `Pausa: ${mins(15-e)} ai 15' netti, ${mins(30-e)} ai 30'.` : e < 30 ? `15' raggiunti; ai 30' mancano ${mins(30-e)}.` : "Pausa di 30' raggiunta."; st.classList.add(e>=30?"ok":"late"); }
+    else if (fineProg(a) && s.eta && Math.abs(s.eta - fineProg(a)) < 12*3600000) { // scostamento: -N anticipo, 0 in orario, +N in rosso ritardo (formato scelto da Cesare)
+      const late = Math.round((s.eta - fineProg(a))/60000), b = document.createElement("b");
+      b.className = "dev" + (late>0 ? " rit" : late<0 ? " ant" : ""); b.textContent = late>0 ? `+${late}'` : late<0 ? `-${-late}'` : "0";
+      st.textContent = (a.fine ? "Fine " : "Fine stimata ") + hm(s.eta) + ` · prog. ${hm(fineProg(a))} · `; st.append(b);
+      if (false) { // tasto "In orario" (richiesta Cesare): porta la barra al punto che dà fine = fine programmata
+        const bo = document.createElement("button"); bo.className = "sm inorario"; bo.type = "button"; bo.textContent = "In orario"; bo.title = "Regola la barra per finire alle " + hm(fineProg(a));
+        bo.addEventListener("click", ()=>{ const now = new Date(), rem = Math.max(0, (fineProg(a) - now)/60000), pct = Math.min(100, Math.max(0, Math.round(100*(1 - rem/a.dur))));
+          a.eventi = a.eventi || []; a.eventi.push({tipo:"pos", metodo:"in orario", ora: now.toISOString(), pct, rem: +rem.toFixed(1), fermo: a.fermo||0}); salva(); renderTutto(); });
+        /* tasto "In orario" tolto il 10/12 */ } }
+    else st.textContent = a.fine ? "Attività conclusa." : (a.dur ? `Durata prevista ${a.dur}'.` : "Tocca Termina quando hai finito.");
+    if (a.fermo) st.append(` · soste ${Math.round(a.fermo)}'`);
+  }
+  $("bGo").hidden = a.stato!=="prog"; $("bEnd").hidden = a.stato!=="corso";
+  $("bZero").hidden = !((a.stato==="corso" && a.fermoDa) || a.stato==="fatta"); $("bZero").dataset.ok=""; $("bZero").textContent = "Azzera";
+  $("bStop").hidden = !(a.stato==="corso" && (g==="auto"||g==="treno"||g==="vettura")); $("bStop").textContent = a.fermoDa ? "Ripartito" : "Fermo";
+  $("cPos").hidden = !(a.stato==="corso" && g==="auto");
+  // campi
+  if (!$("vA").contains(document.activeElement) || document.activeElement.tagName==="BUTTON") {
+    $("fT").value = a.tipo; $("fN").value = a.treno||""; $("fL").value = a.loco||""; $("fDa").value = a.da||""; $("fA").value = a.a||"";
+    $("fPi").value = a.p_ini ? hm(D(a.p_ini)) : ""; $("fD").value = a.dur||""; $("fI").value = a.inizio ? hm(D(a.inizio)) : ""; $("fF").value = a.fine ? hm(D(a.fine)) : ""; $("fNo").value = a.note||"";
+    $("fR").value = String(tratta(a));
+    campiTreno(g==="treno"||g==="vettura"); const pi = D(a.p_ini); $("fAr").value = pi && a.dur ? hm(new Date(pi.getTime()+a.dur*60000)) : (a.p_fine ? hm(D(a.p_fine)) : "");
+  }
+  $("rTr").hidden = !(g==="treno"||g==="loco"||g==="vettura"); $("fN").parentElement.hidden = !(g==="treno"||g==="vettura"); $("fL").parentElement.hidden = g==="vettura"; $("rAu").hidden = g!=="auto";
+  // deadline del treno visualizzato
+  const dl = deadline().find(d=>d.k===sel), dA = $("dlA"); $("rPresa").hidden = g!=="treno";
+  if (document.activeElement !== $("fPr")) $("fPr").value = a.presa || "";
+  dA.hidden = !dl; if (dl) { dA.textContent = "Deadline: " + etDl(dl) + (dl.eff ? (dl.eff > dl.entro ? " · superata di " + mins((dl.eff-dl.entro)/M) : " · rispettata (" + hm(dl.eff) + ")") : (dl.prog ? " · margine " + mins((dl.entro-dl.prog)/M) : "")) + (dl.dubbio ? " · in arrivo o con origine? Sceglilo qui sotto" : "");
+    dA.classList.toggle("late", (dl.eff || new Date()) > dl.entro); }
+}
+
+// pannello a un tocco: "Avanti" chiude l'attività in corso adesso e fa partire la successiva nello stesso minuto
+let annulla = null, tUndo = null;
+const nomeDi = a => a.tipo + (a.treno ? " " + a.treno : "");
+function passi(){ const c = inCorso(); const n = S.seq.findIndex((x,i)=>i>c && x.stato==="prog"); return {c, n}; }
+function renderGuida(){
+  const g = $("guida"); if (location.hash === "#attivita" || location.hash === "#indennita" || !S.seq.length || S.chiuso && inCorso()<0 && !S.seq.some(x=>x.stato==="prog")) { g.hidden = true; $("dock").hidden = true; document.body.classList.remove("conDock"); return; }
+  g.hidden = false; $("dock").hidden = false; document.body.classList.add("conDock"); const {c, n} = passi(), now = new Date(), info = $("gInfo"), b = $("bAv"); info.textContent = "";
+  const a = c>=0 ? S.seq[c] : null, nx = n>=0 ? S.seq[n] : null, s = a ? stima(a, now) : null;
+  const ico = document.createElement("span"); ico.className = "ico"; ico.innerHTML = iconaDi(a || nx || {tipo:""});
+  const tx = document.createElement("div"); tx.className = "gT"; const nb = document.createElement("b"), sm = document.createElement("small");
+  if (a) {
+    nb.textContent = nomeDi(a); sm.append("dalle " + hm(D(a.inizio)) + (s && s.eta ? " · fine " + hm(s.eta) : ""));
+    const fp = fineProg(a); if (s && s.eta && fp && Math.abs(s.eta - fp) < 12*3600000) { const late = Math.round((s.eta - fp)/60000), d = document.createElement("span"); d.className = late>0 ? "rit" : late<0 ? "ant" : ""; d.textContent = " " + (late>0 ? "+"+late+"'" : late<0 ? "-"+(-late)+"'" : "0"); sm.append(d); }
+    if (a.fermoDa) sm.append(" · fermo dalle " + hm(D(a.fermoDa)));
+  } else if (nx) { nb.textContent = "Prossima: " + nomeDi(nx); sm.textContent = nx.p_ini ? "programmata alle " + hm(D(nx.p_ini)) : "da iniziare"; }
+  else { nb.textContent = "Tutte le attività sono fatte"; sm.textContent = S.chiuso ? "Servizio chiuso." : "Chiudi con \"Fine servizio\" nella vista turno."; }
+  tx.append(nb, sm); info.append(ico, tx);
+  const dl = deadline().find(d=>!d.fatto || S.seq[d.k].stato==="corso"), gD = $("gDl"); gD.textContent = "";
+  if (dl) { const ora = dl.eff || now, marg = Math.round((dl.entro - (dl.eff || dl.prog || now))/M), sup = (dl.eff ? dl.eff : now) > dl.entro;
+    gD.className = "gDl" + (sup ? " sup" : ""); gD.append("Deadline " + (dl.treno ? dl.treno + ": " : "") + etDl(dl));
+    if (!dl.eff && marg != null && !isNaN(marg)) gD.append(" · margine " + (marg<0 ? "−" : "") + mins(Math.abs(marg)));
+    if (dl.dubbio) gD.append(" · in arrivo o con origine? Sceglilo nel treno"); }
+  const co = continuo(now), gC = $("gCo"); gC.textContent = ""; gC.className = "gCo";
+  if (co && !S.chiuso) {
+    if (co.pausa) { gC.classList.add("pau"); gC.textContent = "Lavoro continuativo: in pausa dalle " + hm(co.pausa) + ", alla ripresa riparte da 6h"; }
+    else { const r = Math.round((co.limite - now)/M); gC.classList.add(r<0 ? "sup" : r<=30 ? "poco" : "x");
+      gC.textContent = r>=0 ? "Lavoro continuativo: restano " + mins(r) + " (pausa entro le " + hm(co.limite) + ")" : "Lavoro continuativo: 6h superate di " + mins(-r) + " (dalle " + hm(co.limite) + ")"; }
+  }
+  $("gFill").style.width = (s ? s.pct : 0) + "%";
+  b.hidden = !a && !nx; b.textContent = ""; const l2 = document.createElement("small");
+  if (a && nx) { b.append("Avanti ▸"); l2.textContent = "fine " + a.tipo + ", inizia " + nomeDi(nx); }
+  else if (a) { b.append("Termina ▸"); l2.textContent = nomeDi(a) + " è l'ultima attività"; }
+  else if (nx) { b.append("Inizia ▸"); l2.textContent = nomeDi(nx); }
+  const ind = puoIndietro(), bi = $("bInd"); bi.hidden = !ind; if (bi.dataset.ok!=="1") bi.textContent = ind ? "◂ Indietro: riapri " + nomeDi(S.seq[ind.p]) : "";
+  b.append(l2); b.classList.toggle("pronto", !!(a && s && s.eta && now >= s.eta && !a.fermoDa));
+}
+// "Indietro" (Cesare 10/12): un solo passo. Riapre l'ultima attività fatta (ne cancella la fine, l'inizio resta) e riporta a programmata quella partita dopo.
+// Dopo un passo indietro il tasto sparisce fino al prossimo "Avanti": tornare più indietro sovrascriverebbe gli orari effettivi.
+
+// ===== Vista Indennità (Cesare 10/12): solo lettura, barre orizzontali in €. Importi e regole dal foglio Indennità del registro (IPOTESI).
+const IND = {notturno:2.50, domenicale:25.00, turno:2.25, trasferta:42.50, ticket:10.00, straord: 4541.64/160*1.35, notteDa:22, notteA:6, sogliaDom:240, residenza:"domo"};
+const MESI = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+const eur = v => v.toFixed(2).replace(".", ",") + " €";
+function sovrap(a0, a1, b0, b1){ return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0)); }
+function trasfAuto(T){ return T.seq.some(a=>["Treno","Guida auto","Spostamento","Vettura"].includes(a.tipo) && [a.da, a.a].some(l=>l && !String(l).trim().toLowerCase().startsWith(IND.residenza))); }
+function calcInd(T, soloEff){
+  const now = new Date(); let ini = null, fine = null, stima = false, pf = null;
+  for (const a of T.seq) {
+    const i = D(a.inizio) || (soloEff ? null : D(a.p_ini)); if (!i) continue;
+    let f = D(a.fine); if (!f) { stima = true; f = a.stato==="corso" ? new Date(Math.max(now, i.getTime() + (a.dur||0)*M)) : (soloEff ? null : (D(a.p_fine) || new Date(i.getTime() + (a.dur||0)*M))); }
+    if (!f) continue; if (!ini || i < ini) ini = i; if (!fine || f > fine) fine = f;
+  }
+  if (!ini || !fine) return null;
+  for (const a of (T.orig || T.seq)) { const i = D(a.p_ini); if (!i) continue; const f = D(a.p_fine) || new Date(i.getTime() + (a.dur||0)*M); if (!pf || f > pf) pf = f; }
+  let notM = 0, domM = 0; const g = new Date(ini); g.setHours(0,0,0,0); g.setDate(g.getDate()-1);
+  for (; g < fine; g.setDate(g.getDate()+1)) {
+    const n0 = new Date(g); n0.setHours(IND.notteDa,0,0,0); const n1 = new Date(g); n1.setDate(n1.getDate()+1); n1.setHours(IND.notteA,0,0,0);
+    notM += sovrap(ini, fine, n0, n1) / M;
+    if (g.getDay() === 0) { const e = new Date(g); e.setDate(e.getDate()+1); domM += sovrap(ini, fine, g, e) / M; }
+  }
+  notM = Math.round(notM); domM = Math.round(domM);
+  const domGG = domM <= 0 ? 0 : domM >= IND.sogliaDom ? 1 : 0.5;
+  let strM = pf ? Math.round((fine - pf)/M) : 0; if (strM < 0 || strM > 720) strM = 0;
+  const tras = T.trasferta === true; // (Cesare 10/12) casella sempre vuota di default, la trasferta si spunta solo a mano
+  const v = {notturno: Math.round(notM/60*IND.notturno*100)/100, domenicale: domGG*IND.domenicale, turno: IND.turno, trasferta: tras ? IND.trasferta : 0, straord: Math.round(strM/60*IND.straord*100)/100};
+  return {v, notM, domGG, strM, tras, stima, ticket: IND.ticket, tot: Object.values(v).reduce((x,y)=>x+y, 0)};
+}
+const VOCI = [["notturno","Notturno"],["domenicale","Domenicale"],["turno","Ind. turno"],["trasferta","Trasferta"],["straord","Straordinario"]];
+const COLORI = {notturno:"#5b8def", domenicale:"#e5677a", turno:"#4cb782", trasferta:"#f5b400", straord:"#a77bd9"}; // un colore per voce (Cesare 10/12)
+function barre(el, r, det, scala){
+  el.textContent = ""; const max = Math.max(scala||1, ...VOCI.map(([k])=>r.v[k])); // turno: scala fissa (50 €) per confrontare i giorni
+  VOCI.map(([k,l])=>[k,l,r.v[k]]).sort((a,b)=>b[2]-a[2]).forEach(([k,l,val])=>{
+    const lb = document.createElement("div"); lb.className = "bl" + (val ? "" : " z"); lb.textContent = l;
+    const d = det[k]; if (d) { const sm = document.createElement("small"); sm.textContent = d; lb.append(sm); }
+    const t = document.createElement("div"); t.className = "bt" + (val ? "" : " z"); t.style.setProperty("--c", COLORI[k]);
+    const f = document.createElement("div"); f.className = "bf"; f.style.width = (val/max*72) + "%";
+    const vv = document.createElement("span"); vv.className = "bv"; vv.textContent = eur(val); t.append(f, vv); el.append(lb, t);
+  });
+}
+const oreMin = m => Math.floor(m/60) + ":" + pad(m%60);
+let meseCache = {mese:null, docs:{}}, meseTok = 0;
+function caricaMese(){
+  const mese = S.data.slice(0,7); if (meseCache.mese === mese) return; meseCache = {mese, docs:{}}; const tok = ++meseTok;
+  const [y, m] = mese.split("-").map(Number), n = new Date(y, m, 0).getDate();
+  for (let d = 1; d <= n; d++) { const k = mese + "-" + pad(d); try { const l = JSON.parse(localStorage.getItem(KEY(k))||"null"); if (l && l.seq) meseCache.docs[k] = l; } catch(e) {} }
+  if (!db) return;
+  Promise.all(Array.from({length:n}, (_, i)=>{ const k = mese + "-" + pad(i+1);
+    return db.collection("servizi").doc(k).get().then(s=>{ if (s.exists && s.data().seq) meseCache.docs[k] = s.data(); }).catch(()=>{}); }))
+    .then(()=>{ if (tok === meseTok && location.hash === "#indennita") renderInd(); });
+}
+function renderInd(){
+  const r = calcInd(S, false), tr = $("iTras");
+  $("iL1").textContent = "Turno del " + S.data.split("-").reverse().slice(0,2).join("/");
+  if (!r) { $("iT1").textContent = "—"; $("iS1").textContent = "Nessuna attività con orari in questo giorno."; barre($("iB1"), {v:{notturno:0, domenicale:0, turno:0, trasferta:0, straord:0}}, {}, 50); $("iK1").textContent = ""; tr.parentNode.hidden = true; }
+  else {
+    tr.parentNode.hidden = false; tr.checked = r.tras;
+    $("iT1").textContent = eur(r.tot); $("iS1").textContent = r.stima ? "Stima: il turno non è ancora finito" : "Turno svolto";
+    barre($("iB1"), r, {notturno: r.notM ? oreMin(r.notM) + " h di notte" : "", domenicale: r.domGG ? (r.domGG===1 ? "1 giornata" : "mezza giornata") : "", straord: r.strM ? oreMin(r.strM) + " h oltre il programmato" : "", trasferta: r.tras ? "fuori sede" : ""}, 50);
+    $("iK1").textContent = "Più ticket " + eur(r.ticket) + " (non entra nel netto)";
+  }
+  caricaMese(); const docs = Object.assign({}, meseCache.docs); docs[S.data] = S;
+  const tot = {v:{notturno:0, domenicale:0, turno:0, trasferta:0, straord:0}, tot:0, ticket:0, n:0, notM:0, domGG:0, strM:0, gT:0};
+  for (const k of Object.keys(docs).sort()) { if (!k.startsWith(S.data.slice(0,7))) continue; const x = calcInd(docs[k], k !== S.data);
+    if (!x) continue; tot.n++; for (const [kk] of VOCI) tot.v[kk] += x.v[kk]; tot.tot += x.tot; tot.ticket += x.ticket; tot.notM += x.notM; tot.domGG += x.domGG; tot.strM += x.strM; if (x.tras) tot.gT++; }
+  const [y, m] = S.data.split("-").map(Number); $("iL2").textContent = MESI[m-1] + " " + y; $("iT2").textContent = eur(tot.tot);
+  $("iS2").textContent = tot.n ? tot.n + (tot.n===1 ? " turno" : " turni") + " · nel cedolino di " + MESI[m % 12] : "Nessun turno svolto in questo mese";
+  { barre($("iB2"), tot, {notturno: tot.notM ? oreMin(tot.notM) + " h" : "", domenicale: tot.domGG ? String(tot.domGG).replace(".", ",") + " GG" : "", turno: tot.n + " GG", trasferta: tot.gT ? tot.gT + " GG" : "", straord: tot.strM ? oreMin(tot.strM) + " h" : ""}); $("iK2").textContent = tot.n ? "Più ticket " + eur(tot.ticket) + " (non entra nel netto)" : ""; }
+}
+$("iTras").addEventListener("change", e=>{ S.trasferta = e.target.checked; salva(); renderInd(); });
+
+// Conto alla rovescia del lavoro continuativo (Cesare 10/12): limite 6 h. Parte dall'inizio della prima attività svolta,
+// durante una Pausa in corso è sospeso, e riparte da 6 h quando la pausa finisce. Usa solo gli orari effettivi.
+function continuo(now){
+  const fatte = S.seq.filter(a=>a.inizio && (a.stato==="fatta" || a.stato==="corso")).sort((x,y)=>D(x.inizio)-D(y.inizio));
+  if (!fatte.length) return null; let da = null;
+  for (const a of fatte) {
+    if (a.tipo === "Pausa") { if (a.stato === "corso" || !a.fine) return {pausa: D(a.inizio)}; da = D(a.fine); }
+    else if (!da) da = D(a.inizio);
+  }
+  if (inCorso() < 0 && !S.seq.some(a=>a.stato==="prog")) return null; // turno finito
+  return da ? {da, limite: new Date(da.getTime() + 6*3600000)} : null;
+}
+function puoIndietro(){
+  const c = inCorso(); let p = -1;
+  for (let i = (c>=0 ? c : S.seq.length) - 1; i >= 0; i--) if (S.seq[i].stato==="fatta") { p = i; break; }
+  if (p<0) return null; const a = c>=0 ? S.seq[c] : null;
+  if (a && a.riaperta) return null; if (!a && S.seq[p].riaperta) return null;
+  if (a && S.seq[p].fine !== a.inizio) return null; // solo se la corrente è partita alla fine della precedente
+  return {p, c};
+}
+function indietro(){
+  const r = puoIndietro(); if (!r) return; const b = $("bInd");
+  if (b.dataset.ok!=="1") { b.dataset.ok="1"; b.classList.add("ok"); b.textContent = "Riaprire " + nomeDi(S.seq[r.p]) + "? Tocca ancora"; setTimeout(()=>{ if (b.dataset.ok==="1") { b.dataset.ok=""; b.classList.remove("ok"); renderGuida(); } }, 4000); return; }
+  b.dataset.ok=""; b.classList.remove("ok");
+  if (r.c>=0) Object.assign(S.seq[r.c], {inizio:null, fine:null, fermo:0, fermoDa:null, eventi:[], stato:"prog"});
+  const p = S.seq[r.p]; p.fine = null; p.stato = "corso"; p.riaperta = true; sel = r.p; S.chiuso = false;
+  annulla = null; clearTimeout(tUndo); $("undo").hidden = true;
+  msg(nomeDi(p) + " riaperta: è di nuovo in corso dalle " + hm(D(p.inizio)) + "."); salva(); renderTutto();
+}
+$("bInd").addEventListener("click", indietro);
+// fuori programma (Cesare 10/12): con un tocco chiude quella in corso adesso e fa partire una nuova attività non programmata, messa subito dopo.
+// Le attività programmate restano in coda e riprendono con "Avanti".
+const RAPIDE = ["Attesa","Pausa","Manovra","Accessorie","Camminamento","Prova freno"];
+function fuoriProgramma(tipo){
+  const c = inCorso(), snap = JSON.stringify(S.seq), now = adesso();
+  let k = c>=0 ? c+1 : S.seq.findIndex(x=>x.stato==="prog"); if (k<0) k = S.seq.length;
+  S.seq.forEach(x=>{ delete x.riaperta; });
+  const vic = c>=0 ? S.seq[c] : (k>0 ? S.seq[k-1] : S.seq[k]);
+  const x = nuova(tipo, vic, "dopo"); Object.assign(x, {p_ini:null, p_fine:null, note:"fuori programma"});
+  if (c>=0) { const a = S.seq[c]; if (a.fermoDa) { a.fermo += (now-D(a.fermoDa))/60000; a.fermoDa = null; } a.fine = now.toISOString(); a.stato = "fatta"; }
+  x.inizio = now.toISOString(); x.stato = "corso"; S.seq.splice(k, 0, x); sel = k; S.chiuso = false;
+  annulla = {snap, c, n:k, t:now}; $("fuori").open = false; msg(""); mostraUndo(); salva(); renderTutto();
+}
+$("qk").append(...RAPIDE.map(tp=>{ const b = document.createElement("button"); b.className = "sm"; b.type = "button"; b.innerHTML = iconaDi({tipo:tp}) + "<span></span>"; b.lastChild.textContent = tp; b.addEventListener("click", ()=>fuoriProgramma(tp)); return b; }));
+$("qT").innerHTML = TIPI.map(x=>x[0]).filter(x=>!RAPIDE.includes(x)).map(x=>`<option>${x}</option>`).join("");
+$("bQ").addEventListener("click", ()=>fuoriProgramma($("qT").value));
+$("bFx").addEventListener("click", ()=>{ $("fuori").open = false; });
+function avanti(){
+  const {c, n} = passi(); if (c<0 && n<0) return;
+  const snap = JSON.stringify(S.seq), now = adesso();
+  S.seq.forEach(x=>{ delete x.riaperta; });
+  if (c>=0) { const a = S.seq[c]; if (a.fermoDa) { a.fermo += (now-D(a.fermoDa))/60000; a.fermoDa = null; } a.fine = now.toISOString(); a.stato = "fatta"; }
+  if (n>=0) { const x = S.seq[n]; x.inizio = now.toISOString(); x.stato = "corso"; if (gruppo(x.tipo)==="auto" && !x.dur) { const i = tratta(x); x.dur = i>=0 ? T[i][2] : 90; } sel = n; }
+  S.chiuso = false; msg(""); annulla = {snap, c, n, t: now};
+  mostraUndo(); salva(); renderTutto();
+}
+function testoUndo(){ const {c, n, t} = annulla; $("uT").textContent = (c>=0 ? "Fine " + S.seq[c].tipo : "Inizio " + S.seq[n].tipo) + " alle " + hm(t) + (c>=0 && n>=0 ? " (e inizio della successiva)" : ""); }
+function mostraUndo(){ testoUndo(); $("undo").hidden = false; clearTimeout(tUndo); tUndo = setTimeout(()=>{ $("undo").hidden = true; annulla = null; }, 45000); }
+function sposta1(d){ // corregge di d minuti l'orario del passaggio (fine della precedente e inizio della successiva insieme)
+  if (!annulla) return; const {c, n} = annulla, t = new Date(annulla.t.getTime() + d*60000);
+  const min = c>=0 && S.seq[c].inizio ? D(S.seq[c].inizio).getTime() + 60000 : -Infinity, max = adesso().getTime();
+  if (t.getTime() < min || t.getTime() > max) { msg(t.getTime() > max ? "Non si può andare oltre l'ora attuale." : "Non si può andare prima dell'inizio dell'attività."); return; }
+  annulla.t = t; if (c>=0) S.seq[c].fine = t.toISOString(); if (n>=0) S.seq[n].inizio = t.toISOString();
+  msg(""); mostraUndo(); salva(); renderTutto();
+}
+$("bAv").addEventListener("click", avanti);
+$("undo").querySelectorAll("button[data-d]").forEach(b=>b.addEventListener("click", ()=>sposta1(+b.dataset.d)));
+$("bUn").addEventListener("click", ()=>{ if (!annulla) return; S.seq = JSON.parse(annulla.snap); annulla = null; clearTimeout(tUndo); $("undo").hidden = true; msg("Annullato."); salva(); renderTutto(); });
+
+function renderTutto(){
+  document.querySelectorAll(".bmVelo").forEach(x=>x.remove());
+  const vista = location.hash === "#attivita" ? "A" : location.hash === "#indennita" ? "I" : "T";
+  $("vT").hidden = vista!=="T"; $("vA").hidden = vista!=="A"; $("vI").hidden = vista!=="I";
+  $("tT").className = vista==="T" ? "on" : ""; $("tA").className = vista==="A" ? "on" : ""; $("tI").className = vista==="I" ? "on" : "";
+  if (vista==="I") { $("h1").textContent = "Indennità"; $("hIco").innerHTML = ""; renderTesta(); $("guida").hidden = true; $("dock").hidden = true; document.body.classList.remove("conDock"); renderInd(); return; }
+  $("h1").textContent = vista==="T" ? "Vista turno" : "Dashboard attività"; if (vista==="T" || !S.seq.length) $("hIco").innerHTML = vista==="T" ? LOCO : "";
+  renderTesta(); renderGuida(); if (vista==="T") renderTurno(); else renderAtt();
+}
+
+// modifica come bozza (Cesare 10/12): le modifiche fatte con "Modifica turno" diventano definitive solo con "Salva";
+// "Annulla" torna a com'era prima di entrare, "Turno originale" rimette il programmato iniziale (fatte e in corso restano).
+let base = null, sporco = false;
+function salvaB(){ if (modifica) { sporco = true; mostraBozza(); } else salva(); } // in modifica resta bozza (solo in memoria)
+function salva(){
+  try { localStorage.setItem(KEY(S.data), JSON.stringify(S)); } catch(e) {}
+  const now = new Date(), c = inCorso();
+  // campi per le skill: attivita (fatte) e cur (in corso, con eta)
+  S.attivita = S.seq.filter(a=>a.stato==="fatta").map(a=>({tipo:a.tipo, treno:a.treno, loco:a.loco, da:a.da, a:a.a, inizio:a.inizio, fine:a.fine, fermo:Math.round(a.fermo||0), note:a.note}));
+  if (c>=0) { const a = S.seq[c], s = stima(a, now); S.cur = {tipo:a.tipo, treno:a.treno, loco:a.loco, da:a.da, a:a.a, inizio:a.inizio, dur:a.dur, fermo:Math.round(a.fermo||0), eta: s&&s.eta ? s.eta.toISOString() : null, percentuale: s ? s.pct : 0}; } else S.cur = null;
+  S.mec = mecDi(); const lm = limiti(); // per le skill: modulo e limiti del giorno
+  S.limiti = lm ? {d1:lm.d1, d6:lm.d6, fine_max:lm.fine_max.toISOString(), senza_avviso:lm.senza_avviso.toISOString(), avviso:lm.avviso.toISOString()} : null;
+  S.aggiornato = now.toISOString();
+  S.deadline = deadline().map(d=>({treno:d.treno, tipo:d.tipo, stazione:d.stazione, entro:d.entro.toISOString(), dubbio:d.dubbio, effettivo: d.eff ? d.eff.toISOString() : null})); // per le skill
+  if (!db) { $("save").textContent = "Salvataggio: solo su questo telefono (archivio non raggiungibile)."; return; }
+  if (db.locale) { $("save").textContent = "Salvato sul telefono alle "+hm(new Date())+". Per Claude: Esporta dati."; return; }
+  db.collection("servizi").doc(S.data).set(JSON.parse(JSON.stringify(S)))
+    .then(()=>{$("save").textContent = "Salvato alle "+hm(new Date())+": Claude può leggerlo.";})
+    .catch(()=>{$("save").textContent = "Salvataggio non riuscito: riprovo al prossimo cambiamento.";});
+}
+const msg = t => { $("msg").textContent = t || ""; };
+const oraSu = (base, v) => { const b = base || new Date(), [h,m] = v.split(":"), n = new Date(b); n.setHours(+h,+m,0,0); if (n - b > 12*3600000) n.setDate(n.getDate()-1); if (b - n > 12*3600000) n.setDate(n.getDate()+1); return n; };
+const adesso = () => { const d = new Date(); d.setSeconds(0,0); return d; };
+
+$("bGo").addEventListener("click", ()=>{
+  const a = S.seq[sel], c = inCorso(), now = adesso();
+  if (c>=0 && c!==sel) { const b = S.seq[c]; if (b.fermoDa) { b.fermo += (now-D(b.fermoDa))/60000; b.fermoDa=null; } b.fine = now.toISOString(); b.stato="fatta"; msg(`Una sola attività alla volta: ${b.tipo}${b.treno?" "+b.treno:""} terminata alle ${hm(now)}.`); } else msg("");
+  if (S.seq.slice(0,sel).some(x=>x.stato==="prog") ) { /* quelle saltate restano programmate: si possono togliere dalla vista turno */ }
+  a.inizio = now.toISOString(); a.stato = "corso"; S.chiuso = false;
+  if (gruppo(a.tipo)==="auto" && !a.dur) { const i = tratta(a); a.dur = i>=0 ? T[i][2] : 90; }
+  salva(); renderTutto();
+});
+$("bEnd").addEventListener("click", ()=>{ const a = S.seq[sel], now = adesso(); if (a.fermoDa) { a.fermo += (now-D(a.fermoDa))/60000; a.fermoDa=null; }
+  a.fine = now.toISOString(); a.stato = "fatta"; const n = S.seq.findIndex((x,i)=>i>sel && x.stato==="prog"); if (n>=0) sel = n; msg(""); salva(); renderTutto(); });
+$("bZero").addEventListener("click", ()=>{ // riporta l'attività a programmata: cancella inizio, fine, soste ed eventi
+  const b = $("bZero"); if (b.dataset.ok!=="1") { b.dataset.ok="1"; b.textContent="Azzerare? Tocca ancora"; setTimeout(()=>{ if (b.dataset.ok==="1") { b.dataset.ok=""; b.textContent="Azzera"; } }, 4000); return; }
+  const a = S.seq[sel]; Object.assign(a, {inizio:null, fine:null, fermo:0, fermoDa:null, eventi:[], stato:"prog"}); msg(`${a.tipo}${a.treno?" "+a.treno:""} azzerata: torna programmata.`); salva(); renderTutto(); });
+$("bStop").addEventListener("click", ()=>{ const a = S.seq[sel];
+  if (a.fermoDa) { const m=(new Date()-D(a.fermoDa))/60000; a.fermo += m; a.eventi.push({tipo:"riparto",ora:new Date().toISOString(),min:+m.toFixed(1)}); a.fermoDa=null; }
+  else { a.fermoDa = new Date().toISOString(); a.eventi.push({tipo:"fermo",ora:a.fermoDa}); }
+  salva(); renderTutto(); });
+// solo per i treni: al posto della durata si scrive l'arrivo programmato (la durata si ricava)
+function campiTreno(t){ $("wArr").hidden = !t; $("wDur").hidden = t; $("lPi").textContent = t ? "Partenza programmata" : "Inizio programmato"; }
+// completamento regolabile: con l'attività in corso si trascina la barra per correggere la percentuale (diventa un evento "pos" manuale)
+let regolando = false;
+function regolaDa(e){
+  const a = S.seq[sel]; if (!a || a.stato!=="corso" || !(+a.dur>0)) return;
+  e.preventDefault(); regolando = true; const tr = $("track"); try { tr.setPointerCapture(e.pointerId); } catch(_) {}
+  const pctDa = ev => { const r = tr.getBoundingClientRect(); return Math.round(Math.min(100, Math.max(0, (ev.clientX - r.left) / r.width * 100))); };
+  let pct = pctDa(e);
+  const mostra = () => { $("fill").style.width = pct+"%"; $("knob").style.left = pct+"%"; $("nP").textContent = pct+"%"; const rem = a.dur*(1-pct/100); $("nR").textContent = mins(rem); $("nE").textContent = hm(new Date(Date.now()+rem*60000)); };
+  mostra();
+  const muovi = ev => { pct = pctDa(ev); mostra(); };
+  const fine = () => { tr.removeEventListener("pointermove", muovi); tr.removeEventListener("pointerup", fine); tr.removeEventListener("pointercancel", fine); regolando = false;
+    const now = new Date(), ferm = (a.fermo||0) + (a.fermoDa ? (now - D(a.fermoDa))/60000 : 0);
+    a.eventi = a.eventi || []; a.eventi.push({tipo:"pos", metodo:"manuale", ora: now.toISOString(), pct, rem: +(a.dur*(1-pct/100)).toFixed(1), fermo: ferm});
+    salva(); renderTutto(); };
+  tr.addEventListener("pointermove", muovi); tr.addEventListener("pointerup", fine); tr.addEventListener("pointercancel", fine);
+}
+// (10/12) avanzamento solo automatico dall'orologio: la barra non si trascina più
+$("bPrev").addEventListener("click", ()=>{ sel--; msg(""); renderTutto(); });
+$("bNext").addEventListener("click", ()=>{ sel++; msg(""); renderTutto(); });
+$("bSave").addEventListener("click", ()=>{
+  const a = S.seq[sel], g0 = gruppo(a.tipo);
+  if ($("fPr").value) a.presa = $("fPr").value; else delete a.presa;
+  a.tipo = $("fT").value; a.treno = $("fN").value.trim(); a.loco = $("fL").value.trim(); a.da = $("fDa").value.trim(); a.a = $("fA").value.trim(); a.note = $("fNo").value.trim();
+  a.dur = +$("fD").value || 0;
+  const base = D(a.inizio) || D(a.p_ini) || (PRG && D(PRG.inizio)) || new Date();
+  a.p_ini = $("fPi").value ? oraSu(base, $("fPi").value).toISOString() : null;
+  if ((gruppo(a.tipo)==="treno"||gruppo(a.tipo)==="vettura") && a.p_ini && $("fAr").value) { const pi = D(a.p_ini); let ar = oraSu(pi, $("fAr").value); if (ar < pi) ar = new Date(ar.getTime() + 86400000); a.dur = Math.round((ar-pi)/60000); a.p_fine = ar.toISOString(); }
+  if ($("fI").value) { a.inizio = oraSu(base, $("fI").value).toISOString(); if (a.stato==="prog") a.stato = "corso"; } else if (a.stato!=="prog" && !$("fI").value) { a.inizio = null; a.fine = null; a.stato = "prog"; }
+  if ($("fF").value && a.inizio) { const f = oraSu(D(a.inizio), $("fF").value); if (f < D(a.inizio)) { msg("La fine è prima dell'inizio: correggi l'orario."); return; } a.fine = f.toISOString(); a.stato = "fatta"; }
+  else if (!$("fF").value && a.stato==="fatta") { a.fine = null; a.stato = "corso"; }
+  let avviso = "";
+  if (S.seq.filter(x=>x.stato==="corso").length > 1) { const b = S.seq.find(x=>x!==a && x.stato==="corso"); avviso = `Solo un'attività alla volta può essere in corso: ${b.tipo}${b.treno?" "+b.treno:""} è ancora in corso. Terminala, o scrivi anche l'orario di fine di questa.`; a.stato = "prog"; a.inizio = null; a.fine = null; }
+  const ir = +$("fR").value; if (gruppo(a.tipo)==="auto" && ir>=0) { a.da = L[T[ir][0]][2]; a.a = L[T[ir][1]][2]; if (!a.dur || g0!=="auto") a.dur = T[ir][2]; }
+  msg(avviso); salva(); document.activeElement.blur(); renderTutto(); $("save").textContent += avviso ? "" : " Modifiche salvate.";
+});
+$("fT").addEventListener("change", ()=>{ const g = gruppo($("fT").value); $("rTr").hidden = !(g==="treno"||g==="loco"||g==="vettura"); $("fN").parentElement.hidden = !(g==="treno"||g==="vettura"); $("fL").parentElement.hidden = g==="vettura"; $("rAu").hidden = g!=="auto"; campiTreno(g==="treno"||g==="vettura"); if (!$("fD").value) $("fD").value = durDef($("fT").value); });
+$("bPos").addEventListener("click", ()=>{ const a = S.seq[sel], i = tratta(a); if (i<0) { msg("Scegli la tratta in auto nei dati dell'attività."); return; }
+  const m = $("pos").value.match(/(-?\d{1,2}\.\d{3,})\s*[, ]\s*(-?\d{1,3}\.\d{3,})/);
+  if (!m) { msg("Non trovo le coordinate: incolla due numeri come 46.0321, 8.5520."); return; }
+  const da = T[i][0], ad = T[i][1], p=[+m[1],+m[2]], A=L[da], B=L[ad], tot=km(A,B), aria=km(p,B);
+  let pr=null; try { pr = lungoPercorso(p,da,ad); } catch(e) {}
+  const su = pr && pr.off <= 3;
+  if (!su && aria > tot*1.6+15) { msg("La posizione sembra fuori dalla tratta: controlla le coordinate."); return; }
+  const fr = su ? 1-pr.fr : Math.min(1, aria/tot);
+  if (a.fermoDa) { a.fermo += (new Date()-D(a.fermoDa))/60000; a.fermoDa = null; }
+  a.eventi.push({tipo:"pos", ora:new Date().toISOString(), lat:p[0], lon:p[1], km_rest:+(su?pr.rest:aria).toFixed(1), metodo:su?"percorso":"aria", rem:+((a.dur||T[i][2])*fr).toFixed(1), fermo:a.fermo});
+  $("pos").value=""; msg(""); salva(); renderTutto(); });
+document.documentElement.dataset.skin = "banco"; // unico tema: banco di guida (Cesare 8/12; stile Ottocento provato e scartato il 10/12)
+
+function mostraBozza(){ const b = $("bozza"); b.hidden = !modifica; b.textContent = sporco ? "Modifiche non ancora salvate: tocca Salva per renderle definitive, Annulla per scartarle." : "Modifica in corso: niente è definitivo finché non tocchi Salva."; }
+const originale = () => S.orig ? JSON.parse(JSON.stringify(S.orig)) : null;
+$("bMod").addEventListener("click", ()=>{
+  if (!modifica) { modifica = true; base = JSON.stringify(S.seq); sporco = false; if (!S.orig) S.orig = originale() || JSON.parse(JSON.stringify(S.seq)); }
+  else { modifica = false; selCal = null; base = null; sporco = false; S.svuotato = !S.seq.length; /* turno svuotato di proposito: non ricaricare il programmato */ salva(); msg("Modifiche salvate."); }
+  renderTutto(); });
+$("bAnn").addEventListener("click", ()=>{ if (base) S.seq = JSON.parse(base); modifica = false; selCal = null; base = null; sporco = false; msg("Modifiche annullate."); renderTutto(); });
+$("bOrig").addEventListener("click", ()=>{ const b = $("bOrig");
+  if (b.dataset.ok!=="1") { b.dataset.ok="1"; b.classList.add("ok"); b.textContent = "Ripristinare? Tocca ancora"; setTimeout(()=>{ if (b.dataset.ok==="1") { b.dataset.ok=""; b.classList.remove("ok"); b.textContent = "Turno originale"; } }, 4000); return; }
+  b.dataset.ok=""; b.classList.remove("ok"); b.textContent = "Turno originale";
+  const o = originale(); if (!o) { msg("Non ho il turno originale per questo giorno."); return; }
+  const tenute = S.seq.filter(a=>a.stato!=="prog"), usate = new Set(tenute.map(a=>a.u));
+  S.seq = tenute.concat(o.filter(a=>!usate.has(a.u)).map(a=>Object.assign(a, {inizio:null, fine:null, fermo:0, fermoDa:null, eventi:[], stato:"prog"})));
+  selCal = null; salvaB(); msg("Rimesso il turno originale: tocca Salva per confermarlo."); renderTutto(); });
+$("bCal").addEventListener("click", ()=>{ vistaCal = !vistaCal; selCal = null; renderTutto(); });
+
+$("bAdd").addEventListener("click", ()=>{ S.seq.push(nuova($("aT").value, S.seq.at(-1), "dopo")); salva(); renderTutto(); });
+$("bFine").addEventListener("click", ()=>{ S.chiuso = !S.chiuso; if (S.chiuso) S.fine_servizio = (S.seq.filter(a=>a.fine).at(-1)||{}).fine || null; salva(); renderTutto(); });
+
+function carica(d){
+  if (meseCache.mese !== d.slice(0,7)) meseCache.mese = null;
+  modifica = false; base = null; sporco = false; selCal = null;
+  let loc = null; try { loc = JSON.parse(localStorage.getItem(KEY(d))||"null"); } catch(e) {}
+  S = loc || vuoto(d); unaSola(); PRG = null; sel = Math.max(0, prossima());
+  renderTutto();
+  if (!db) return;
+  const tok = ++version;
+  db.collection("servizi").doc(d).get().then(s=>{
+    if (tok!==version) return;
+    if (s.exists && s.data().seq) { S = JSON.parse(JSON.stringify(s.data())); if (unaSola()) salva(); sel = Math.max(0, prossima()); renderTutto(); }
+    return db.collection("turni").doc(d).get().then(p=>{
+      if (tok!==version) return;
+      if (p.exists) { PRG = p.data(); if (!S.seq.length && !S.svuotato) { S.seq = (PRG.attivita||[]).map(daProg); sel = 0; salva(); } }
+      if (!S.orig && S.seq.length && !S.seq.some(a=>a.stato!=="prog")) S.orig = JSON.parse(JSON.stringify(S.seq)); // il turno originale: com'era prima di ogni modifica
+      renderTutto();
+    });
+  }).catch(()=>{ msg("Non riesco a leggere l'archivio: uso i dati di questo telefono."); });
+}
+$("dd").value = oggi();
+$("dd").addEventListener("change", ()=>{ if ($("dd").value) { msg(""); carica($("dd").value); } });
+window.addEventListener("hashchange", ()=>{ msg(""); renderTutto(); });
+carica($("dd").value);
+setInterval(()=>{ if (premuto || drag || regolando || calDrag) return; if (!$("vA").contains(document.activeElement) || document.activeElement.tagName==="BUTTON") renderTutto(); }, 30000);
+const to = setTimeout(()=>{ if (!db) $("save").textContent = "Salvataggio: solo su questo telefono (archivio non raggiungibile)."; }, 10000);
+if (!IN_CLAUDE) { clearTimeout(to); db = LOCALE; $("save").textContent = "Archivio sul telefono."; carica($("dd").value); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e) {} }
+// (10/12) Importa: file dei turni preparato da Claude ({"turni":[...]}, uno o più giorni) o un file esportato da qui (backup)
+$("bImp").addEventListener("click", ()=>$("fImp").click());
+$("fImp").addEventListener("change", ()=>{ const f = $("fImp").files[0]; $("fImp").value = ""; if (!f) return;
+  f.text().then(t=>{ const j = JSON.parse(t), dest = db || LOCALE, ops = []; let nt = 0, ns = 0, saltati = 0;
+    const turni = Array.isArray(j) ? j : j.turni ? (Array.isArray(j.turni) ? j.turni : Object.values(j.turni)) : j.attivita ? [j] : [];
+    turni.forEach(x=>{ if (x && x.data && x.attivita) { nt++; ops.push(dest.collection("turni").doc(x.data).set(x)); if (dest !== LOCALE) LOCALE.collection("turni").doc(x.data).set(x); } });
+    Object.entries(j.servizi||{}).forEach(([d, v])=>{ if (!v || !v.seq) return;
+      let att = null; try { att = JSON.parse(localStorage.getItem(KEY(d))||"null"); } catch(e) {}
+      if (att && att.aggiornato && v.aggiornato && att.aggiornato > v.aggiornato) { saltati++; return; } // non sovrascrivo un giorno più recente
+      ns++; localStorage.setItem(KEY(d), JSON.stringify(v)); if (!dest.locale) ops.push(dest.collection("servizi").doc(d).set(v)); });
+    if (!nt && !ns && !saltati) throw new Error("vuoto");
+    return Promise.all(ops).then(()=>{ msg("Importati: " + nt + " turni programmati, " + ns + " giorni effettivi" + (saltati ? " (" + saltati + " lasciati com'erano perché più recenti qui)" : "") + "."); meseCache.mese = null; carica($("dd").value); });
+  }).catch(()=>msg("File non valido: serve il file dei turni preparato da Claude o un file esportato da qui."));
+});
+// (10/12) Esporta: tutti i giorni salvati sul telefono (effettivo e programmato) in un file da mandare a Claude
+$("bEsp").addEventListener("click", ()=>{ const out = {app:"dashboard-attivita", versione:1, esportato:new Date().toISOString(), servizi:{}, turni:{}};
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); let v; try { v = JSON.parse(localStorage.getItem(k)); } catch(e) { continue; }
+    if (k.startsWith("turno.v2.")) out.servizi[k.slice(9)] = v; else if (k.startsWith("turno.prog.")) out.turni[k.slice(11)] = v; }
+  const nome = "dashboard_" + oggi() + ".json", blob = new Blob([JSON.stringify(out)], {type:"application/json"});
+  const file = new File([blob], nome, {type:"application/json"});
+  if (navigator.canShare && navigator.canShare({files:[file]})) { navigator.share({files:[file], title:nome}).catch(()=>{}); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+  msg("Esportati " + Object.keys(out.servizi).length + " giorni: " + nome + ".");
+});
+if (IN_CLAUDE) claude.use("db").then(d=>{ clearTimeout(to); db = d; if (db) { $("save").textContent = "Archivio collegato."; carica($("dd").value); } }).catch(()=>{});
+}
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>
