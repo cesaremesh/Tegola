@@ -1,6 +1,6 @@
 {
- "name": "Dashboard attività",
- "short_name": "Turno",
+ "name": "EhiRail",
+ "short_name": "EhiRail",
  "lang": "it",
  "start_url": "./#turno",
  "scope": "./",
