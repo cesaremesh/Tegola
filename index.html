@@ -180,6 +180,7 @@ button.gInd{margin-top:8px;min-height:36px;font-size:14px;padding:0 12px}#bOrig.
 .dock .dIn{max-width:720px;margin:0 auto}.dock .undo{margin:0 0 8px;background:#161b19;border:1px solid #36403b;border-radius:10px;padding:6px 8px}
 .dock button.gAv{min-height:72px;font-size:21px;box-shadow:0 0 14px rgba(0,166,81,.5),0 -4px 18px rgba(0,0,0,.7)}
 body.conDock{padding-bottom:120px}
+.gMP{margin-top:6px;font-size:14px;color:#fff;background:var(--red);border-radius:6px;padding:4px 8px;font-weight:700}.gMP:empty{display:none}.gMP small{font-weight:500;opacity:.9}
 .gCo{margin-top:6px;font-size:13px;color:var(--amb,var(--yel));font-weight:600}.gCo:empty{display:none}.gCo.poco{color:#ffb74d}.gCo.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}.gCo.pau{color:#9fd39a}
 .gDl{margin-top:8px;font-size:13px;color:var(--yel);font-weight:600}.gDl:empty{display:none}.gDl.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}
 .undo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:14px;color:var(--mut)}.undo .uB{display:flex;gap:6px;margin-left:auto}.undo button{min-height:36px;padding:0 10px;font-size:14px}
@@ -226,6 +227,7 @@ body.conDock{padding-bottom:120px}
   <div class="gInfo" id="gInfo"></div>
   <div class="gDl" id="gDl"></div>
   <div class="gCo" id="gCo"></div>
+  <div class="gMP" id="gMP"></div>
   <div class="gBar" aria-hidden="true"><div id="gFill"></div></div>
   <button class="go gAv" id="bAv"></button>
   <button class="sm gInd" id="bInd" hidden>◂ Indietro</button>
@@ -796,6 +798,8 @@ function renderGuida(){
     gD.className = "gDl" + (sup ? " sup" : ""); gD.append("Deadline " + (dl.treno ? dl.treno + ": " : "") + etDl(dl));
     if (!dl.eff && marg != null && !isNaN(marg)) gD.append(" · margine " + (marg<0 ? "−" : "") + mins(Math.abs(marg)));
     if (dl.dubbio) gD.append(" · in arrivo o con origine? Sceglilo nel treno"); }
+  const mp = mancaPausa(), gM = $("gMP"); gM.textContent = "";
+  if (mp) { gM.append("Manca Pausa"); const sm2 = document.createElement("small"); sm2.textContent = " · " + mins((mp.a-mp.da)/M) + " di lavoro senza pausa, " + hm(mp.da) + "–" + hm(mp.a); gM.append(sm2); }
   const co = continuo(now), gC = $("gCo"); gC.textContent = ""; gC.className = "gCo";
   if (co && !S.chiuso) {
     if (co.pausa) { gC.classList.add("pau"); gC.textContent = "Lavoro continuativo: in pausa dalle " + hm(co.pausa) + ", alla ripresa riparte da 6h"; }
@@ -886,6 +890,16 @@ $("iTras").addEventListener("change", e=>{ S.trasferta = e.target.checked; salva
 
 // Conto alla rovescia del lavoro continuativo (Cesare 10/12): limite 6 h. Parte dall'inizio della prima attività svolta,
 // durante una Pausa in corso è sospeso, e riparte da 6 h quando la pausa finisce. Usa solo gli orari effettivi.
+// (12/12, Cesare) "Manca Pausa": nel turno (fatto + previsto) un tratto di oltre 6 h senza pausa.
+// Pausa = attività "Pausa" (qualsiasi durata) oppure un vuoto senza attività di almeno 30' (i PDF BLS non scrivono la pausa: è un buco). Ipotesi di Claude sui 30'.
+function mancaPausa(){
+  const V = voci().filter(v=>v.ini && v.fin).sort((x,y)=>x.ini-y.ini); let da = null, fin = null, peggio = null;
+  const chiudi = () => { if (da && fin && (fin-da) > 6*3600000 && (!peggio || (fin-da) > (peggio.a-peggio.da))) peggio = {da, a:fin}; };
+  for (const v of V) { if (v.a.tipo === "Pausa") { chiudi(); da = null; fin = null; continue; }
+    if (fin && (v.ini - fin) >= 30*M) { chiudi(); da = null; fin = null; }
+    if (!da) da = v.ini; if (!fin || v.fin > fin) fin = v.fin; }
+  chiudi(); return peggio;
+}
 function continuo(now){
   const fatte = S.seq.filter(a=>a.inizio && (a.stato==="fatta" || a.stato==="corso")).sort((x,y)=>D(x.inizio)-D(y.inizio));
   if (!fatte.length) return null; let da = null;
