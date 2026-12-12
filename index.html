@@ -181,7 +181,7 @@ button.gInd{margin-top:8px;min-height:36px;font-size:14px;padding:0 12px}#bOrig.
 .dock button.gAv{min-height:72px;font-size:21px;box-shadow:0 0 14px rgba(0,166,81,.5),0 -4px 18px rgba(0,0,0,.7)}
 body.conDock{padding-bottom:120px}
 .gCo{margin-top:6px;font-size:13px;color:var(--amb,var(--yel));font-weight:600}.gCo:empty{display:none}.gCo.poco{color:#ffb74d}.gCo.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}.gCo.pau{color:#9fd39a}
-.gDl{margin-top:8px;font-size:13px;color:#ff8a80;font-weight:600}.gDl:empty{display:none}.gDl.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}
+.gDl{margin-top:8px;font-size:13px;color:var(--yel);font-weight:600}.gDl:empty{display:none}.gDl.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}
 .undo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:14px;color:var(--mut)}.undo .uB{display:flex;gap:6px;margin-left:auto}.undo button{min-height:36px;padding:0 10px;font-size:14px}
 #cPos summary{cursor:pointer;color:var(--mut);font-size:14px}
 /* vista calendario (Cesare 10/12): il turno come una giornata, attività trascinabili nel tempo */
@@ -272,7 +272,7 @@ body.conDock{padding-bottom:120px}
   <div class="card">
     <h2>Dati dell'attività</h2>
     <label for="fT">Attività</label><select id="fT"></select>
-    <div id="rPresa" hidden><label for="fPr">Presa in carico del treno (per la deadline)</label><select id="fPr"><option value="">Automatica (regole della skill)</option><option value="arrivo">Treno in arrivo: deadline sull'arrivo</option><option value="origine">Treno con origine: deadline sulla partenza</option></select></div>
+    <div id="rPresa" hidden><label for="fPr">Presa in carico del treno (per la deadline)</label><select id="fPr"><option value="">Nessuna deadline</option><option value="auto">Automatica (regole della skill)</option><option value="arrivo">Treno in arrivo: deadline sull'arrivo</option><option value="origine">Treno con origine: deadline sulla partenza</option></select></div>
     <div class="row" id="rTr"><div><label for="fN">Treno</label><input id="fN" inputmode="numeric"></div><div><label for="fL">Locomotiva</label><input id="fL" placeholder="474 016"></div></div>
     <div id="rAu"><label for="fR">Tratta in auto</label><select id="fR"></select></div>
     <div class="row"><div><label for="fDa">Da</label><input id="fDa" list="loc"></div><div><label for="fA">A</label><input id="fA" list="loc"></div></div>
@@ -456,11 +456,11 @@ function deadline(){
   const out = [], V = voci(); // (Cesare 10/12) contano anche i vuoti: dal momento della presa in carico alla fine dell'ultima attività
   const fineUlt = Math.max(...V.map((v,k)=>{ const f = fineProg(v.a) || v.fin; return f ? f.getTime() : 0; }));
   S.seq.forEach((a,k)=>{
-    if (gruppo(a.tipo)!=="treno") return;
+    if (gruppo(a.tipo)!=="treno" || !a.presa) return; // (12/12, Cesare) di default nessuna deadline: si sceglie treno per treno
     let k0 = k; while (k0>0 && gruppo(S.seq[k0-1].tipo)==="loco") k0--;
     const acc = S.seq.slice(k0,k).reduce((s,x)=>s+(+x.dur||0),0), confine = CONFINE.test(a.da||"");
-    const auto = !confine || acc >= 30 ? "origine" : "arrivo", dubbio = confine && acc > 15 && acc < 30 && !a.presa;
-    const tipo = a.presa || auto, kk = tipo==="arrivo" ? k0 : k;
+    const auto = !confine || acc >= 30 ? "origine" : "arrivo", dubbio = confine && acc > 15 && acc < 30 && a.presa==="auto";
+    const tipo = a.presa==="auto" ? auto : a.presa, kk = tipo==="arrivo" ? k0 : k;
     const pk = D(S.seq[kk].p_ini) || V[kk].ini; if (!pk || !fineUlt) return;
     const resto = (fineUlt - pk.getTime())/M;
     const entro = new Date(LM.fine_max.getTime() - resto*M), x = S.seq[kk];
