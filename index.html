@@ -180,7 +180,7 @@ button.gInd{margin-top:8px;min-height:36px;font-size:14px;padding:0 12px}#bOrig.
 .dock .dIn{max-width:720px;margin:0 auto}.dock .undo{margin:0 0 8px;background:#161b19;border:1px solid #36403b;border-radius:10px;padding:6px 8px}
 .dock button.gAv{min-height:72px;font-size:21px;box-shadow:0 0 14px rgba(0,166,81,.5),0 -4px 18px rgba(0,0,0,.7)}
 body.conDock{padding-bottom:120px}
-.gMP{margin-top:6px;font-size:14px;color:#fff;background:var(--red);border-radius:6px;padding:4px 8px;font-weight:700}.gMP:empty{display:none}.gMP small{font-weight:500;opacity:.9}
+.gMP{margin-top:6px;font-size:14px;color:#fff;background:var(--red);border-radius:6px;padding:4px 8px;font-weight:700}.gMP:empty{display:none}.gMP div+div{margin-top:4px}.gMP small{font-weight:500;opacity:.9}
 .gCo{margin-top:6px;font-size:13px;color:var(--amb,var(--yel));font-weight:600}.gCo:empty{display:none}.gCo.poco{color:#ffb74d}.gCo.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}.gCo.pau{color:#9fd39a}
 .gDl{margin-top:8px;font-size:13px;color:var(--yel);font-weight:600}.gDl:empty{display:none}.gDl.sup{color:#fff;background:var(--red);border-radius:6px;padding:4px 8px}
 .undo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:14px;color:var(--mut)}.undo .uB{display:flex;gap:6px;margin-left:auto}.undo button{min-height:36px;padding:0 10px;font-size:14px}
@@ -227,6 +227,7 @@ body.conDock{padding-bottom:120px}
   <div class="gInfo" id="gInfo"></div>
   <div class="gDl" id="gDl"></div>
   <div class="gCo" id="gCo"></div>
+  <div class="gMP" id="gLim"></div>
   <div class="gMP" id="gMP"></div>
   <div class="gBar" aria-hidden="true"><div id="gFill"></div></div>
   <button class="go gAv" id="bAv"></button>
@@ -798,6 +799,8 @@ function renderGuida(){
     gD.className = "gDl" + (sup ? " sup" : ""); gD.append("Deadline " + (dl.treno ? dl.treno + ": " : "") + etDl(dl));
     if (!dl.eff && marg != null && !isNaN(marg)) gD.append(" · margine " + (marg<0 ? "−" : "") + mins(Math.abs(marg)));
     if (dl.dubbio) gD.append(" · in arrivo o con origine? Sceglilo nel treno"); }
+  const gL = $("gLim"); gL.textContent = "";
+  oltreLimiti().forEach(([t, rif])=>{ const r = document.createElement("div"), sm3 = document.createElement("small"); sm3.textContent = " · " + rif; r.append(t, sm3); gL.append(r); });
   const mp = mancaPausa(), gM = $("gMP"); gM.textContent = "";
   if (mp) { gM.append("Manca Pausa"); const sm2 = document.createElement("small"); sm2.textContent = " · " + mins((mp.a-mp.da)/M) + " di lavoro senza pausa, " + hm(mp.da) + "–" + hm(mp.a); gM.append(sm2); }
   const co = continuo(now), gC = $("gCo"); gC.textContent = ""; gC.className = "gCo";
@@ -892,6 +895,23 @@ $("iTras").addEventListener("change", e=>{ S.trasferta = e.target.checked; salva
 // durante una Pausa in corso è sospeso, e riparte da 6 h quando la pausa finisce. Usa solo gli orari effettivi.
 // (12/12, Cesare) "Manca Pausa": nel turno (fatto + previsto) un tratto di oltre 6 h senza pausa.
 // Pausa = attività "Pausa" (qualsiasi durata) oppure un vuoto senza attività di almeno 30' (i PDF BLS non scrivono la pausa: è un buco). Ipotesi di Claude sui 30'.
+// (12/12, Cesare) il turno PROGRAMMATO supera i massimi del CCNL 22/05/2025, sez. 2.7.D (servizi merci).
+// D.1 a): durata massima del lavoro giornaliero; D.4 a): condotta effettiva (treni + accessorie sulla locomotiva), solo MEC3/MEC4.
+// Deroghe aziendali (D.1 b, D.4 b) non considerate: accordo BLS non ancora fornito.
+function oltreLimiti(){
+  const out = [], LM = limiti(); if (!LM) return out;
+  let att, ini, fin;
+  if (PRG && PRG.attivita && PRG.attivita.length) { att = PRG.attivita.map(q=>({tipo:q.tipo, dur:+q.durata||0})); ini = D(PRG.inizio); fin = D(PRG.fine); }
+  else { const base = S.seq.filter(a=>a.p_ini); if (!base.length) return out; att = base.map(a=>({tipo:a.tipo, dur:+a.dur||0}));
+    ini = new Date(Math.min(...base.map(a=>D(a.p_ini).getTime()))); fin = new Date(Math.max(...base.map(a=>(fineProg(a)||D(a.p_ini)).getTime()))); }
+  const mec = mecDi(), notte = LM.d6 === (LIMM[mec]||LIMM.MEC3).notturno[1] && LM.d1 === (LIMM[mec]||LIMM.MEC3).notturno[0];
+  let durata = Math.round((fin - ini)/M);
+  if (att.some(a=>gruppo(a.tipo)==="aula")) durata -= att.filter(a=>a.tipo==="Pausa").reduce((x,a)=>x+a.dur,0); // scuola/ufficio: la pausa non è lavoro (Cesare 7/12)
+  if (durata > LM.d1) out.push(["Superato limite " + mins(LM.d1) + " di lavoro giornaliero (programmato " + mins(durata) + ")", "CCNL 22/05/2025, 2.7.D.1 a) " + mec + (notte ? " notturno" : " diurno")]);
+  if (mec !== "MEC2") { const lim = notte ? 330 : 390, cond = PRG && typeof PRG.condotta_effettiva === "number" ? PRG.condotta_effettiva : att.filter(a=>{ const g = gruppo(a.tipo); return g==="treno" || g==="loco"; }).reduce((x,a)=>x+a.dur,0); // dal kit (bls_turni.py) quando c'è
+    if (cond > lim) out.push(["Superato limite " + mins(lim) + " di condotta effettiva (programmata " + mins(cond) + ")", "CCNL 22/05/2025, 2.7.D.4 a) " + mec + (notte ? " fascia 0-5" : " fascia 5-24")]); }
+  return out;
+}
 function mancaPausa(){
   const V = voci().filter(v=>v.ini && v.fin).sort((x,y)=>x.ini-y.ini); let da = null, fin = null, peggio = null;
   const chiudi = () => { if (da && fin && (fin-da) > 6*3600000 && (!peggio || (fin-da) > (peggio.a-peggio.da))) peggio = {da, a:fin}; };
