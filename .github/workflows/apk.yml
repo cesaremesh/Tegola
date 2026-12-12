@@ -1,0 +1,84 @@
+# Costruisce l'app Android di EhiRail (APK) dalla stessa pagina della PWA.
+# - ad ogni modifica della pagina o dell'app su main: nuova versione in Releases (EhiRail.apk), l'app la segnala da sola
+# - sugli altri rami: solo prova di costruzione (APK scaricabile dalla pagina dell'esecuzione)
+name: App Android
+
+on:
+  push:
+    paths: ["index.html", "font/**", "icone/**", "app-android/**", "!app-android/README.md", ".github/workflows/apk.yml"]
+  pull_request:
+    paths: ["index.html", "font/**", "icone/**", "app-android/**", ".github/workflows/apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      EHIRAIL_CODICE: ${{ github.run_number }}
+      EHIRAIL_VERSIONE: 1.0.${{ github.run_number }}
+      UFFICIALE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app-android/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Pagina e plugin dentro il progetto Android
+        working-directory: app-android
+        run: |
+          npm ci
+          node prepara_web.mjs
+          npx cap sync android
+
+      - name: Chiave di firma
+        env:
+          CHIAVE: ${{ secrets.EHIRAIL_CHIAVE }}
+          PASSWORD: ${{ secrets.EHIRAIL_CHIAVE_PASSWORD }}
+        run: |
+          if [ -n "$CHIAVE" ] && [ -n "$PASSWORD" ]; then
+            echo "$CHIAVE" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/ehirail.keystore"
+            echo "EHIRAIL_CHIAVE_FILE=$RUNNER_TEMP/ehirail.keystore" >> "$GITHUB_ENV"
+            echo "EHIRAIL_CHIAVE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+            echo "Firma con la chiave di EhiRail"
+          elif [ "$UFFICIALE" = "true" ]; then
+            echo "::error::Mancano i segreti EHIRAIL_CHIAVE e EHIRAIL_CHIAVE_PASSWORD: senza la chiave l'app non si potrebbe aggiornare. Vedi app-android/README.md"
+            exit 1
+          else
+            echo "::warning::Chiave non disponibile: APK di sola prova firmato con chiave di debug (non installarlo sopra quello vero)"
+          fi
+
+      - name: Costruzione APK
+        working-directory: app-android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/EhiRail.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EhiRail-${{ env.EHIRAIL_VERSIONE }}
+          path: EhiRail.apk
+
+      - name: Pubblicazione in Releases
+        if: env.UFFICIALE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$EHIRAIL_VERSIONE" EhiRail.apk \
+            --target "$GITHUB_SHA" --latest \
+            --title "EhiRail $EHIRAIL_VERSIONE" \
+            --notes "App Android di EhiRail, versione $EHIRAIL_VERSIONE. Per installarla o aggiornarla: apri questa pagina dal telefono, tocca EhiRail.apk e poi Installa."
