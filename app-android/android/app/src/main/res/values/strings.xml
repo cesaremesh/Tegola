@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">EhiRail</string>
+    <string name="title_activity_main">EhiRail</string>
+    <string name="package_name">it.ehirail.app</string>
+    <string name="custom_url_scheme">it.ehirail.app</string>
+</resources>

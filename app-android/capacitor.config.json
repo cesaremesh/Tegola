@@ -1,0 +1,15 @@
+{
+  "appId": "it.ehirail.app",
+  "appName": "EhiRail",
+  "webDir": "www",
+  "backgroundColor": "#0d1626",
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#b5e61d"
+    },
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "DARK"
+    }
+  }
+}
